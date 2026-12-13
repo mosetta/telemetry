@@ -44,9 +44,15 @@ if (phase !== 'prepare') {
     if (attempt === 5) throw new Error(`The catalog has ${remote?.latest} instead of ${release}`);
     await wait(2000);
   }
-  for (const file of ['manifest.json', 'site-pages.json']) {
-    const bytes = await fetchFile(release + '/' + file);
-    assert.ok(bytes.equals(await fs.readFile(pub + '/' + file)), `Mismatched public file ${file}`);
-  }
+  // The host completes the dependency graph using libraries already in the store.
+  // Compare every local descriptor, including its integrity, and allow only extra dependencies.
+  const published = JSON.parse(await fetchFile(release + '/manifest.json'));
+  const localIds = new Set(manifest.entities.map(({ id }) => id));
+  const remoteIds = new Set(published.entities.map(({ id }) => id));
+  assert.equal(remoteIds.size, published.entities.length, 'Duplicate published entity');
+  const entities = published.entities.filter(({ id }) => localIds.has(id) || !id.startsWith('deps/'));
+  assert.deepEqual({ ...published, entities }, manifest, 'Mismatched palette manifest');
+  const pages = await fetchFile(release + '/site-pages.json');
+  assert.ok(pages.equals(await fs.readFile(pub + '/site-pages.json')), 'Mismatched managed pages');
 }
 console.log(`${release} ${phase} succeeded on ${stage}.`);
