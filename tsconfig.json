@@ -1,0 +1,5 @@
+{
+  "extends": "@mosetta/core/tsconfig.base.json",
+  "compilerOptions": { "outDir": "./dist", "incremental": false },
+  "include": ["src", "tiles"]
+}

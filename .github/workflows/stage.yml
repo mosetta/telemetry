@@ -1,0 +1,41 @@
+name: Publish Telemetry to a staging catalog
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Staging installation
+        type: choice
+        required: true
+        options: [stage-cf, stage-vps]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telemetry-app-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/tests.yml
+  stage:
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    environment: ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/stage.mjs prepare "${{ inputs.target }}"
+      - run: node scripts/stage.mjs publish "${{ inputs.target }}"
+        env:
+          MOSETTA_TOKEN: ${{ secrets.MOSETTA_OPERATOR_TOKEN }}

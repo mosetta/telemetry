@@ -1,0 +1,50 @@
+{
+  "name": "@mosetta/telemetry-app",
+  "version": "0.0.1",
+  "license": "MIT",
+  "type": "module",
+  "description": "Project telemetry for Mosetta Workbench. Explore MQL, monitor site health, manage alerts and dashboards and inspect traces via MCP.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mosetta/telemetry-app.git"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "exports": {
+    "./*": "./tiles/*/*.component.tsx"
+  },
+  "files": [
+    "src",
+    "tiles",
+    "site-pages.json",
+    "tsconfig.json"
+  ],
+  "mosetta": {
+    "title": "Telemetry"
+  },
+  "dependencies": {
+    "@mosetta/core": "0.0.60-stage.20261213213543",
+    "@mosetta/react": "0.0.60-stage.20261213213543",
+    "@mosetta/server-action": "0.0.60-stage.20261213213543",
+    "@mosetta/telemetry": "0.0.16-stage.20261213213543",
+    "@mosetta/ui": "0.0.60-stage.20261213213543",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@mosetta/cli": "0.0.60-stage.20261213213543",
+    "@mosetta/di": "0.0.60-stage.20261213213543",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "jsdom": "26.1.0",
+    "typescript": "^5.9",
+    "vitest": "3.2.7",
+    "zod": "^3.25.76",
+    "@mosetta/runtime": "0.0.60-stage.20261213213543"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm run typecheck && pnpm run test",
+    "build": "mosetta build"
+  }
+}
