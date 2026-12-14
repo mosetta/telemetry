@@ -1,0 +1,31 @@
+name: Publish npm stage package
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency: publish-npm
+
+jobs:
+  check:
+    uses: ./.github/workflows/tests.yml
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish the palette with npm Trusted Publishing
+        run: pnpm publish --access public --tag stage --provenance --no-git-checks
