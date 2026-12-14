@@ -1,9 +1,10 @@
+import { testDatabase } from './database';
 import { describe, expect, it, vi } from 'vitest';
-import { TELEMETRY_HEALTH_WINDOWS, TELEMETRY_MQL_GUIDE, TELEMETRY_QUERY_RETENTION, telemetryHealthQueries, TelemetryQueryParser } from '@mosetta/telemetry/query';
-import type { ITelemetryMqlBatchItem } from '@mosetta/telemetry/query';
+import { TELEMETRY_HEALTH_WINDOWS, TELEMETRY_MQL_GUIDE, TELEMETRY_QUERY_RETENTION, telemetryHealthQueries, TelemetryQueryParser } from '../server/src/query';
+import type { ITelemetryMqlBatchItem } from '../server/src/query';
 import service from '../tiles/telemetryWorkspace/telemetryWorkspace.server';
 
-const TELEMETRY_PATH = '/__mosetta__/telemetry';
+const TELEMETRY_PATH = '/__mosetta__/bindings/collector';
 
 const PERSON = { id: 'editor', via: 'oidc', login: 'editor' };
 const FROM = '2026-12-11T00:00:00.000Z';
@@ -14,24 +15,14 @@ const ANNOTATED_ERROR = { ts: TO, route: '/checkout', nodeId: 'purchase', symbol
 const error = (code: string, message: string, status: number): Response => Response.json({ error: { code, message } }, { status });
 
 function fixture() {
+  const database = testDatabase();
   const fetch = vi.fn(async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     if (url.hostname === 'disabled.projects.test') return error('TELEMETRY_UNAVAILABLE', 'Telemetry is unavailable', 503);
     if (url.pathname === `${TELEMETRY_PATH}/schema`) {
       return Response.json({ fields: ['trace', 'event', 'attrs.<key>'], retention: TELEMETRY_QUERY_RETENTION, mql: TELEMETRY_MQL_GUIDE });
     }
-    if (url.pathname === `${TELEMETRY_PATH}/alerts/active`) return Response.json({ alerts: [{ route: '/checkout', value: 5 }] });
-    if (url.pathname === `${TELEMETRY_PATH}/alerts`) return Response.json({ alerts: [] });
-    if (url.pathname === `${TELEMETRY_PATH}/alerts/one`) return new Response(null, { status: 204 });
     if (url.pathname === `${TELEMETRY_PATH}/pipeline`) return Response.json({ routes: [] });
-    if (url.pathname === `${TELEMETRY_PATH}/dashboards`) {
-      if (request.method === 'GET') return Response.json({ dashboards: [{ slug: 'checkout' }] });
-      const body = await request.json() as { widgets: { query: string }[] };
-      if (body.widgets.some((widget) => !TelemetryQueryParser.parse(widget.query).ok)) {
-        return error('INVALID_QUERY', 'The widget contains invalid MQL', 400);
-      }
-      return Response.json({ id: 'dashboard-1', ...body });
-    }
     if (url.pathname.endsWith('/query') && request.method === 'POST') {
       const body = await request.clone().json() as { q?: string; queries?: ITelemetryMqlBatchItem[] };
       if (body.queries) {
@@ -39,7 +30,8 @@ function fixture() {
           id,
           dataset: id === 'bad'
             ? { kind: 'events', rows: [ANNOTATED_ERROR], meta: META, query: q }
-            : { kind: 'table', rows: id === 'errors' ? [{ error: 'bad', errors: 5 }] : [], meta: META, query: q },
+            : { kind: 'table', rows: id === 'errors' ? [{ error: 'bad', errors: 5 }]
+              : id === 'tile-errors' ? [{ route: '/checkout', page: 'checkout', node: 'purchase', count: 5, brand: '@shop/ui', version: '1.0' }] : [], meta: META, query: q },
         })) });
       }
       return Response.json({ kind: 'events', rows: [ANNOTATED_ERROR, { ...ANNOTATED_ERROR, ts: FROM }], meta: META, query: body.q });
@@ -57,11 +49,11 @@ function fixture() {
       ...(anonymous ? {} : { 'x-mosetta-identity': JSON.stringify({ ...PERSON, may }) }),
     };
     const host = disabled ? 'disabled' : 'shop';
-    return service.fetch(new Request(`https://${host}.projects.test/api/server-action/@mosetta/telemetry-app@0.0.1/telemetryWorkspace/server/${action}`, {
+    return service.fetch(new Request(`https://${host}.projects.test/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/${action}`, {
       method: 'POST', headers, body: JSON.stringify(input),
-    }), { CALLER_OUTBOUND: { fetch } });
+    }), { DATABASE: disabled ? undefined : database, CALLER_OUTBOUND: { fetch } });
   };
-  return { call, fetch };
+  return { call, fetch, database };
 }
 
 describe('MCP project telemetry', () => {
@@ -75,11 +67,13 @@ describe('MCP project telemetry', () => {
     }
   });
 
-  it('describes bounded actions and reads project schema @action:telemetry-app.schema', async () => {
+  it('describes bounded actions and reads project schema @action:telemetry.schema', async () => {
     const f = fixture();
     const response = await service.fetch(new Request('https://shop.projects.test/', { headers: { 'x-mosetta-describe': '1' } }));
     const { actions } = await response.json();
-    expect(actions).toHaveLength(8);
+    expect(actions).toHaveLength(9);
+    expect(actions.filter((action) => action.mcp)).toHaveLength(6);
+    expect(actions.find((action) => action.name === 'entityBadges').provides).toEqual(['mosetta.entity-badges']);
     for (const action of actions) {
       expect(action.capabilities).toEqual(['host.outbound']);
       expect(action.input.type).toBe('object');
@@ -89,7 +83,7 @@ describe('MCP project telemetry', () => {
     expect(schema).toMatchObject({ retention: { rawDays: 14, rollupDays: 180, rollupFields: ['route', 'name', 'stage'] }, mql: TELEMETRY_MQL_GUIDE });
   });
 
-  it('forwards a batch once and prevents payload fields from selecting a foreign project @action:telemetry-app.query', async () => {
+  it('forwards a batch once and prevents payload fields from selecting a foreign project @action:telemetry.query', async () => {
     const f = fixture();
     const queries = [{ id: 'count', q: '| count', from: FROM, to: TO }, { id: 'raw', q: '' }];
     expect((await f.call('query', { queries: queries.map((query) => ({ ...query, projectId: 'victim' })) })).status).toBe(400);
@@ -103,7 +97,7 @@ describe('MCP project telemetry', () => {
     expect(await request.json()).toEqual({ queries });
   });
 
-  it('returns grouped health, active alerts, symbolicated samples and chronological trace events @action:telemetry-app.health @action:telemetry-app.trace', async () => {
+  it('returns grouped health, active alerts, symbolicated samples and chronological trace events @action:telemetry.health @action:telemetry.trace', async () => {
     const f = fixture();
     const result = await (await f.call('health', { window: '24h' })).json();
     expect(result).toMatchObject({
@@ -120,7 +114,7 @@ describe('MCP project telemetry', () => {
   it.each([
     ['readSchema', {}], ['query', { q: '| count' }], ['health', {}], ['trace', { traceId: 'x' }],
     ['listDashboards', {}], ['saveDashboard', { slug: 'checkout', title: 'Checkout', widgets: [] }],
-    ['readView', { view: 'alerts' }], ['changeView', { resource: 'alerts', method: 'DELETE', id: 'one' }],
+    ['entityBadges', { entities: [{ id: 'a', kind: 'page' }] }], ['readView', { view: 'alerts' }], ['changeView', { resource: 'alerts', method: 'DELETE', id: 'one' }],
   ] as const)('rejects invalid input, anonymous and foreign callers, preserves unavailable status for %s', async (action, input) => {
     const f = fixture();
     expect((await f.call(action, { ...input, site: 'victim' })).status).toBe(400);
@@ -129,10 +123,11 @@ describe('MCP project telemetry', () => {
     expect(f.fetch).not.toHaveBeenCalled();
     const disabled = await f.call(action, input, { disabled: true });
     expect(disabled.status).toBe(503);
-    expect(await disabled.json()).toMatchObject({ error: { code: 'TELEMETRY_UNAVAILABLE' } });
+    const code = ['readSchema', 'query', 'trace'].includes(action) ? 'TELEMETRY_UNAVAILABLE' : 'TELEMETRY_STORE_UNAVAILABLE';
+    expect(await disabled.json()).toMatchObject({ error: { code: action === 'health' ? expect.stringMatching(/^TELEMETRY_(STORE_)?UNAVAILABLE$/) : code } });
   });
 
-  it('manages validated dashboards @action:telemetry-app.save @action:telemetry-app.list', async () => {
+  it('manages validated dashboards @action:telemetry.save @action:telemetry.list', async () => {
     const f = fixture();
     const dashboard = { slug: 'checkout', title: 'Checkout', widgets: [] };
     const widget = { id: 'errors', title: 'Errors', viz: 'kpi' };
@@ -143,22 +138,58 @@ describe('MCP project telemetry', () => {
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toMatchObject({ error: { code: 'INVALID_QUERY' } });
     const saved = await f.call('saveDashboard', { ...dashboard, widgets: [{ ...widget, query: '| errors' }] }, {
-      permission: '@mosetta/editor.telemetry.manage',
+      permission: '@mosetta/telemetry.manage',
     });
-    expect(await saved.json()).toMatchObject({ id: 'dashboard-1', slug: 'checkout', widgets: [{ ...widget, query: '| errors' }] });
-    expect(await (await f.call('listDashboards', {}, { permission: 'content.read' })).json()).toEqual({ dashboards: [{ slug: 'checkout' }] });
+    expect(await saved.json()).toMatchObject({ id: expect.any(String), slug: 'checkout', widgets: [{ ...widget, query: '| errors' }] });
+    expect(await (await f.call('listDashboards', {}, { permission: 'content.read' })).json()).toMatchObject({ dashboards: [{ slug: 'checkout' }] });
+    expect(f.fetch).not.toHaveBeenCalled();
   });
 
-  it('scopes Workbench requests and preserves conditional writes @action:telemetry-app.views @action:telemetry-app.change', async () => {
+  it('scopes Workbench requests and preserves conditional writes @action:telemetry.views @action:telemetry.change', async () => {
     const f = fixture();
     const deletion = { resource: 'alerts', id: 'one', method: 'DELETE' };
     expect((await f.call('changeView', { ...deletion, id: '../schema' })).status).toBe(400);
     expect((await f.call('changeView', deletion, { permission: 'content.read' })).status).toBe(403);
     expect((await f.call('readView', { view: 'alerts' })).status).toBe(200);
     expect((await f.call('readView', { view: 'pipeline', q: 'a/b' })).status).toBe(200);
-    expect((await f.call('changeView', deletion)).status).toBe(200);
+    expect((await f.call('changeView', deletion)).status).toBe(404);
+    expect((await f.call('changeView', { ...deletion, id: 'tile-errors' })).status).toBe(200);
+    expect(await (await f.call('readView', { view: 'alerts' })).json()).toMatchObject({
+      alerts: expect.arrayContaining([expect.objectContaining({ id: 'tile-errors', enabled: false })]),
+    });
     const created = await f.call('changeView', { resource: 'dashboards', method: 'POST', value: { title: 'A', slug: 'a', widgets: [] } });
     expect(created.status).toBe(200);
-    expect(f.fetch.mock.calls.at(-1)?.[0].headers.get('if-none-match')).toBe('*');
+    const saved = await created.json();
+    const update = { resource: 'dashboards', method: 'PATCH', id: saved.id, value: { title: 'Updated', updatedAtMs: saved.updatedAtMs } };
+    expect((await f.call('changeView', update)).status).toBe(200);
+    expect((await f.call('changeView', update)).status).toBe(409);
+    expect(await (await f.call('listDashboards')).json()).toMatchObject({ dashboards: [{ title: 'Updated' }] });
+    expect((await f.call('changeView', { resource: 'dashboards', method: 'POST', value: { title: 'B', slug: 'a', widgets: [] } })).status).toBe(409);
+    expect(f.fetch).toHaveBeenCalledTimes(1); // Only the pipeline needs the collector.
+  });
+
+  it('resolves all three badge targets with a single MQL batch and a single rule read @action:telemetry.badges', async () => {
+    const f = fixture();
+    const input = {
+      entities: [
+        { kind: 'page', id: 'checkout', pattern: '/checkout' },
+        { kind: 'block', id: 'purchase', page: 'checkout' },
+        { kind: 'block', id: 'purchase', page: 'pricing' },
+        { kind: 'palette', id: '@shop/ui', version: '1.0' },
+        ...Array.from({ length: 50 }, (_, i) => ({ kind: 'page', id: 'missing' + i })),
+      ],
+    };
+    const response = await f.call('entityBadges', input);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject(['checkout', 'purchase', '@shop/ui'].map((entityId) => ({
+      entityId, label: '5', tone: 'danger', href: expect.stringContaining('/workbench/telemetry?'),
+    })));
+    expect(f.database.query).toHaveBeenCalledTimes(1);
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    const muted = await f.call('changeView', {
+      method: 'PATCH', resource: 'alerts', id: 'tile-errors', value: { mutedUntilMs: Date.now() + 60000 },
+    });
+    expect(muted.status).toBe(200);
+    expect(await (await f.call('entityBadges', input)).json()).toEqual([]);
   });
 });

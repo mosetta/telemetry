@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '@mosetta/core';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
-import type { IPipelineResult } from '@mosetta/telemetry';
+import type { IProjectTelemetryCatalog } from '../server/src/schema';
+import type { IPipelineResult } from '../server/src/types';
 import { TelemetryRequestError } from '../src/errors';
 import { QueryAutocompleteEngine } from '../src/telemetry/telemetryAutocomplete';
 import { TelemetryClient } from '../src/telemetry/telemetryClient';
@@ -179,24 +179,12 @@ describe('TelemetryFormat, TelemetryClient, and helpers', () => {
     expect(TelemetryFormat.formatMetricValue(undefined, { key: 'c', label: 'count', role: 'metric' })).toBe('0');
   });
 
-  it('throws typed TelemetryRequestError with parsed offset on failed telemetry HTTP calls', async () => {
-    const mockFetch: typeof fetch = () => Promise.resolve(new Response(
-      JSON.stringify({ error: { message: 'Unknown token', offset: 6 } }),
-      { status: 400, headers: { 'content-type': 'application/json' } },
-    ));
-    const client = new TelemetryClient('/__mosetta__/telemetry', mockFetch);
-
-    let caught: unknown;
-    try {
-      await client.fetchEvents({ query: 'bad===query', limit: 25 });
-    } catch (err) {
-      caught = err;
-    }
-
+  it('rejects a metric dataset returned to the event table', async () => {
+    const client = new TelemetryClient({ query: async () => ({ kind: 'table' }) } as never);
+    const caught = await client.fetchEvents({ query: '| count', limit: 25 }).catch((error) => error);
     expect(caught).toBeInstanceOf(TelemetryRequestError);
     expect(AppError.isAppError(caught, 'TELEMETRY_REQUEST_ERROR')).toBe(true);
-    expect((caught as TelemetryRequestError).status).toBe(400);
-    expect((caught as TelemetryRequestError).message).toBe('Unknown token (at char 7)');
+    expect(caught.message).toBe('Expected an event query');
   });
 
   it('computes telemetry page hrefs, catalog filters, pipeline DAG layout, and keyboard actions', () => {

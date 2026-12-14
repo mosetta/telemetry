@@ -1,4 +1,4 @@
-import { TELEMETRY_HEALTH_WINDOWS } from '@mosetta/telemetry/query';
+import { TELEMETRY_HEALTH_WINDOWS } from '../../server/src/query';
 import { Select } from '@mosetta/ui';
 import '@mosetta/ui/select.css';
 import type { ReactElement } from 'react';

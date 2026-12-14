@@ -22,6 +22,9 @@ for (const { document } of pages.entries) {
   assert(client.entities.some(({ id }) => id === workspace.reference + '/component'));
 }
 const actions = server.entities.find(({ id }) => id === palette + '/telemetryWorkspace/server').offers.actions;
+assert.deepEqual(actions.find(({ name }) => name === 'entityBadges').provides, ['mosetta.entity-badges']);
+assert.deepEqual(client.entities.filter(({ extendsSlot }) => extendsSlot).map(({ extendsSlot }) => extendsSlot.target).sort(),
+  ['workbench.home.banners', 'workbench.sidebar.links']);
 const tools = actions.filter(({ mcp }) => mcp);
 assert.deepEqual(tools.map(({ mcp }) => mcp.name).sort(),
   ['list_dashboards', 'lookup_trace', 'save_dashboard', 'site_health', 'telemetry_query', 'telemetry_schema']);
@@ -50,7 +53,7 @@ const result = await side.fetch(new Request(`${origin}/api/server-action/${palet
 }), {
   CALLER_OUTBOUND: {
     async fetch(request) {
-      assert.equal(request.url, origin + '/__mosetta__/telemetry/schema');
+      assert.equal(request.url, origin + '/__mosetta__/bindings/collector/schema');
       assert.equal(request.method, 'GET');
       return Response.json({ fields: ['name'] });
     },

@@ -1,4 +1,4 @@
-import type { IProjectTelemetryCatalog, ITelemetryEventSchema, ITelemetryFieldSchema } from '@mosetta/telemetry/schema';
+import type { IProjectTelemetryCatalog, ITelemetryEventSchema, ITelemetryFieldSchema } from '../../server/src/schema';
 
 export interface ISystemFieldSpec {
   readonly key: string;

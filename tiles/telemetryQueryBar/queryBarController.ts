@@ -3,23 +3,21 @@ import {
   TelemetryQueryEvaluator,
   TelemetryQueryParser,
   TelemetryTimeRangeParser,
-} from '@mosetta/telemetry/query';
-import { TelemetrySchemaValidator, type IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+} from '../../server/src/query';
+import { type IProjectTelemetryCatalog } from '../../server/src/schema';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryAutocompleteEngine, type ITelemetrySuggestion } from '../../src/telemetry/telemetryAutocomplete';
-import { TelemetryClient } from '../../src/telemetry/telemetryClient';
 import { TelemetryFormat } from '../../src/telemetry/telemetryFormat';
 import { PREVIEW_TELEMETRY_CATALOG } from '../../src/telemetry/telemetryPreviewData';
 import type { IRecentTelemetryQuery, RecentQueriesStore } from '../../src/telemetry/telemetryRecents';
 import { TelemetryStateStore, telemetryStateStore, type TTelemetrySection } from '../../src/telemetry/telemetryState';
 import { resolveQueryBarKeyAction, type IQueryBarFormActions } from './queryBarForm';
-import { telemetryQueryRunEvent } from './telemetryQueryBar.events';
 
 const AUTOCOMPLETE = new QueryAutocompleteEngine();
 
 export type TQueryBarRouter = { readonly active?: boolean; navigate(href: string): unknown } | null;
 
-/** Non-React helpers for tab resolution, telemetry query emission, period pinning, and navigation. */
+/** Non-React helpers for tab resolution, period pinning, and navigation. */
 export class QueryBarController {
   static resolveActiveTab(override: TTelemetrySection | undefined, pathname: string): TTelemetrySection {
     if (override) return override;
@@ -27,29 +25,6 @@ export class QueryBarController {
     if (pathname.endsWith('/metrics')) return 'metrics';
     if (pathname.endsWith('/catalog')) return 'catalog';
     return 'pipeline';
-  }
-
-  static emitQueryRun(options: {
-    readonly client: TelemetryClient;
-    readonly activeTab: TTelemetrySection;
-    readonly pathname: string;
-    readonly query: string;
-    readonly hasPipe: boolean;
-  }): void {
-    const validated = TelemetrySchemaValidator.validateEventAttrs(telemetryQueryRunEvent.schema, {
-      tab: options.activeTab,
-      timeRange: TelemetryTimeRangeParser.extractQueryTimeRange(options.query) ?? '1h',
-      hasPipe: options.hasPipe,
-    });
-    void options.client.emitEvent({
-      name: telemetryQueryRunEvent.name,
-      stage: telemetryQueryRunEvent.stage,
-      kind: telemetryQueryRunEvent.kind,
-      tileBrand: '@mosetta/telemetry-app',
-      tileName: 'telemetryQueryBar',
-      route: options.pathname,
-      attrs: validated.attrs,
-    });
   }
 
   static navigateForQuery(options: {
@@ -104,7 +79,7 @@ export class QueryBarController {
 
 export function useTelemetryCatalogSchema(endpoint: string | null, preview = false): IProjectTelemetryCatalog | null {
   const [catalog, setCatalog] = useState<IProjectTelemetryCatalog | null>(() => (preview ? PREVIEW_TELEMETRY_CATALOG : null));
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   useEffect(() => {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();
@@ -178,7 +153,6 @@ export function useQueryBarSuggestions(options: {
 
 export interface ICreateQueryBarActionsOptions {
   readonly preview?: boolean;
-  readonly endpoint: string;
   readonly activeTab: TTelemetrySection;
   readonly pathname: string;
   readonly base: string;
@@ -206,7 +180,6 @@ export function createQueryBarActions(opts: ICreateQueryBarActionsOptions): {
   readonly formActions: IQueryBarFormActions;
   readonly applyAndRun: (nextQuery: string) => void;
 } {
-  const client = new TelemetryClient(opts.endpoint);
 
   const runQuery = (nextQuery: string): void => {
     const check = TelemetryQueryParser.parse(nextQuery);
@@ -216,7 +189,6 @@ export function createQueryBarActions(opts: ICreateQueryBarActionsOptions): {
     const hasPipe = Boolean(check.query.aggregate);
     if (nextQuery.trim()) {
       opts.setRecents(opts.recentsStore.record(nextQuery));
-      QueryBarController.emitQueryRun({ client, activeTab: opts.activeTab, pathname: opts.pathname, query: nextQuery, hasPipe });
     }
     QueryBarController.navigateForQuery({
       nextQuery,

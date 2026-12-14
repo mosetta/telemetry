@@ -5,7 +5,7 @@
 import { useTelemetryPort, type TTelemetryPort } from './telemetryPort';
 import { Errors } from '@mosetta/core';
 import { Link } from '@mosetta/react';
-import type { IActiveTelemetryAlert, ITelemetryAlertDefinition, ITelemetryAlertRule } from '@mosetta/telemetry/management';
+import type { IActiveTelemetryAlert, ITelemetryAlertDefinition, ITelemetryAlertRule } from '../../server/src/management';
 import { ConfirmDialog } from '@mosetta/ui';
 import '@mosetta/ui/dialog.css';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -82,7 +82,7 @@ function AlertRules({ endpoint, location, canManage, rules, refresh }: {
   readonly rules: ReturnType<typeof useTelemetryCollection<ITelemetryAlertRule>>;
   readonly refresh: () => void;
 }): ReactElement {
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   const active = useActiveTelemetryAlerts(endpoint);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<ITelemetryAlertRule | null>(null);

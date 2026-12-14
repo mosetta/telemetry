@@ -8,7 +8,7 @@ import {
   telemetryHealthQueries,
   telemetryHealthSamples,
   type TTelemetryDataset,
-} from '@mosetta/telemetry/query';
+} from '../../server/src/query';
 import { useState, type ReactElement } from 'react';
 import { WorkbenchSkeleton } from '../content/workbenchSkeleton';
 import { TelemetryEventDetail } from '../telemetryEvents/eventDetail';

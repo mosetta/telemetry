@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOST_TELEMETRY_EVENTS, TelemetrySchemaCatalog, TelemetrySchemaValidator } from '@mosetta/telemetry/schema';
+import { HOST_TELEMETRY_EVENTS, TelemetrySchemaCatalog, TelemetrySchemaValidator } from '../server/src/schema';
 import { QueryAutocompleteEngine } from '../src/telemetry/telemetryAutocomplete';
 import { RecentQueriesStore } from '../src/telemetry/telemetryRecents';
 

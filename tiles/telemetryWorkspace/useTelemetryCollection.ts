@@ -19,7 +19,7 @@ export interface ITelemetryCollection<T> {
 }
 
 export function useTelemetryCollection<T>(endpoint: string, load: TLoadCollection<T>): ITelemetryCollection<T> {
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   const [snapshot, setSnapshot] = useState<ICollectionSnapshot<T> | null>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {

@@ -5,10 +5,10 @@
 import { useTelemetryPort } from '../telemetryWorkspace/telemetryPort';
 import { Errors } from '@mosetta/core';
 import { defineComponentSide, useIsPreviewMode, useRoute } from '@mosetta/react';
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
+import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
+import { useProjectKey } from '../workbench/projectInfo';
 import { useSelectedScope } from '../workbench/selectedScope';
 import { WorkbenchAddress } from '../workbench/workbenchAddress';
 import { PREVIEW_TELEMETRY_CATALOG } from '../../src/telemetry/telemetryPreviewData';
@@ -109,7 +109,7 @@ function formatCatalogSummary(catalog: IProjectTelemetryCatalog | null, loading:
 
 export function TelemetryCatalog(): ReactElement | null {
   const preview = useIsPreviewMode();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
   const route = useRoute();
   const scopeId = useSelectedScope();
   const { q, rev } = useTelemetryQueryState();
@@ -125,7 +125,7 @@ export function TelemetryCatalog(): ReactElement | null {
   const pathname = route?.path ?? (typeof window !== 'undefined' ? window.location.pathname : '/workbench/telemetry/catalog');
   const base = WorkbenchAddress.basePathOf(route?.pattern ?? null, pathname);
 
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   useEffect(() => {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();

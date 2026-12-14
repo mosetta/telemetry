@@ -1,14 +1,14 @@
 /**
  * @ui-surface workbench.telemetry-events — Telemetry live event stream table
- * @ui-case workbench.telemetry-events.table-and-live-tail — Events view loads rows, expands row details, appends field filter to query, toggles live tail SSE stream, and surfaces errors
+ * @ui-case workbench.telemetry-events.table-and-live-tail — Events view loads rows, expands row details, appends field filter to query, toggles live tail refresh, and surfaces errors
  */
 import { Errors } from '@mosetta/core';
 import { defineComponentSide, useIsPreviewMode, useSettings } from '@mosetta/react';
-import type { ITelemetryEvent, ITelemetryQueryResult } from '@mosetta/telemetry';
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState, type ReactElement } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
-import { TelemetryClient } from '../../src/telemetry/telemetryClient';
+import type { ITelemetryQueryResult } from '../../server/src/types';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
+import { useEffect, useState, type ReactElement } from 'react';
+import { useProjectKey } from '../workbench/projectInfo';
+import { useTelemetryPort } from '../telemetryWorkspace/telemetryPort';
 import { PREVIEW_TELEMETRY_EVENTS } from '../../src/telemetry/telemetryPreviewData';
 import {
   telemetryStateStore,
@@ -25,44 +25,6 @@ interface ITelemetryEventsSettings {
   readonly window?: TTelemetryWindow;
   readonly limit?: number;
   readonly showLiveTail?: boolean;
-}
-
-function useLiveTailSubscription(options: {
-  readonly live: boolean;
-  readonly endpoint: string | null;
-  readonly query: string;
-  readonly setResult: Dispatch<SetStateAction<ITelemetryQueryResult>>;
-}): void {
-  const { live, endpoint, query, setResult } = options;
-  const eventSourceRef = useRef<EventSource | null>(null);
-
-  useEffect(() => {
-    if (!live || !endpoint || typeof EventSource === 'undefined') {
-      eventSourceRef.current?.close();
-      eventSourceRef.current = null;
-      return undefined;
-    }
-    const client = new TelemetryClient(endpoint);
-    const es = new EventSource(client.tailUrl(query));
-    eventSourceRef.current = es;
-    es.onmessage = (msg) => {
-      try {
-        const incoming = JSON.parse(msg.data) as ITelemetryEvent[];
-        if (!Array.isArray(incoming) || incoming.length === 0) return;
-        setResult((prev) => ({
-          events: [...incoming.reverse(), ...prev.events].slice(0, 200),
-          total: prev.total + incoming.length,
-          hasMore: prev.hasMore,
-        }));
-      } catch {
-        // safe: ignore malformed SSE frame without interrupting live tail stream.
-      }
-    };
-    return () => {
-      es.close();
-      eventSourceRef.current = null;
-    };
-  }, [live, endpoint, query, setResult]);
 }
 
 function TelemetryEventsBody({ initialLoading, effectiveResult, expandedIndex, onToggleExpand, onAddFilter }: {
@@ -90,7 +52,8 @@ function TelemetryEventsBody({ initialLoading, effectiveResult, expandedIndex, o
 function TelemetryEvents(): ReactElement | null {
   const preview = useIsPreviewMode();
   const settings = useSettings<ITelemetryEventsSettings>();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
+  const client = useTelemetryPort();
   const { q, rev, isFixed } = useTelemetryQueryState({ query: settings.query, window: settings.window });
   const limit = settings.limit && settings.limit > 0 ? Math.min(500, settings.limit) : 150;
 
@@ -99,6 +62,7 @@ function TelemetryEvents(): ReactElement | null {
   ));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
   const [live, setLive] = useState(false);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
@@ -106,7 +70,6 @@ function TelemetryEvents(): ReactElement | null {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();
     const done = telemetryStateStore.beginFetch();
-    const client = new TelemetryClient(endpoint);
 
     setLoading(true);
     setError(null);
@@ -128,9 +91,13 @@ function TelemetryEvents(): ReactElement | null {
       ctrl.abort();
       done();
     };
-  }, [preview, endpoint, q, rev, limit]);
+  }, [client, preview, endpoint, q, rev, limit, revision]);
 
-  useLiveTailSubscription({ live: preview ? false : live, endpoint: preview ? null : endpoint, query: q, setResult });
+  useEffect(() => {
+    if (!live || preview || !endpoint || loading) return undefined;
+    const timer = setTimeout(() => setRevision((value) => value + 1), 3000);
+    return () => clearTimeout(timer);
+  }, [live, preview, endpoint, loading, revision]);
 
   if (!preview && !endpoint) return null;
 

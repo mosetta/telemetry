@@ -1,4 +1,4 @@
-import type { ITelemetryEvent } from '@mosetta/telemetry';
+import type { ITelemetryEvent } from '../../server/src/types';
 import { Fragment, type ReactElement } from 'react';
 import { TelemetryFormat } from '../../src/telemetry/telemetryFormat';
 import { TelemetryEventDetail } from './eventDetail';

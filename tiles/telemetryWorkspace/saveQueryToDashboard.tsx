@@ -1,6 +1,6 @@
 import { useTelemetryPort } from './telemetryPort';
 import { Errors } from '@mosetta/core';
-import { QUERY_MAX_BATCH_SIZE } from '@mosetta/telemetry/query';
+import { QUERY_MAX_BATCH_SIZE } from '../../server/src/query';
 import { Modal, Select } from '@mosetta/ui';
 import '@mosetta/ui/dialog.css';
 import '@mosetta/ui/select.css';
@@ -18,7 +18,7 @@ export function SaveQueryToDashboard({ endpoint, location, query, goTo, onClose 
   readonly goTo: (href: string) => void;
   readonly onClose: () => void;
 }): ReactElement {
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   const formId = useId();
   const collection = useTelemetryCollection(endpoint, loadDashboards);
   const [id, setId] = useState('new');

@@ -4,7 +4,7 @@
  */
 import { type TTelemetryPort } from './telemetryPort';
 import { Link } from '@mosetta/react';
-import type { ITelemetryDashboard, ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '@mosetta/telemetry/management';
+import type { ITelemetryDashboard, ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '../../server/src/management';
 import { useMemo, useState, type ReactElement } from 'react';
 import type { TMqlResult } from '../../src/telemetry/telemetryClient';
 import { WorkbenchSkeleton } from '../content/workbenchSkeleton';

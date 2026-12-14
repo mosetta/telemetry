@@ -1,11 +1,13 @@
 import { CallerFetchError, type ISiteOfCall } from '@mosetta/server-action/core';
-import { telemetryHealthQueries, telemetryHealthSamples, quoteTelemetryValue } from '@mosetta/telemetry/query';
-import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '@mosetta/telemetry/query';
-import type { IActiveTelemetryAlert } from '@mosetta/telemetry/management';
+import { telemetryHealthQueries, telemetryHealthSamples, quoteTelemetryValue } from '../../server/src/query';
+import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '../../server/src/query';
+import type { IActiveTelemetryAlert } from '../../server/src/management';
 import { TelemetryRequestError } from '../../src/errors';
-import type { IChangeInput, IHealthInput, IViewsInput } from './telemetryCommon';
+import { TelemetryManagement } from '../../src/store/telemetryManagement';
+import type { IDatabase } from '@mosetta/server-action/server';
+import type { IHealthInput, IViewsInput } from './telemetryCommon';
 
-const BASE = '/__mosetta__/telemetry/';
+const BASE = '/__mosetta__/bindings/collector/';
 
 function resultDataset(batch: ITelemetryMqlBatchResult, id: string): TTelemetryDataset {
   const result = batch.results.find((item) => item.id === id);
@@ -16,12 +18,16 @@ function resultDataset(batch: ITelemetryMqlBatchResult, id: string): TTelemetryD
 
 /** All requests use this invocation's delegated project. No caller-supplied site, URL, or credentials. */
 export class TelemetryApi {
-  constructor(private readonly site: ISiteOfCall) {}
+  readonly management: TelemetryManagement;
 
-  async request<T>(path: string, value?: unknown, method = value === undefined ? 'GET' : 'POST', createOnly = false): Promise<T> {
+  constructor(private readonly site: ISiteOfCall, database: IDatabase, projectId: string) {
+    this.management = new TelemetryManagement(database, projectId);
+  }
+
+  async request<T>(path: string, value?: unknown): Promise<T> {
     const response = await this.site.fetch(BASE + path, {
-      method,
-      headers: { 'content-type': 'application/json', ...(createOnly ? { 'if-none-match': '*' } : {}) },
+      method: value === undefined ? 'GET' : 'POST',
+      headers: { 'content-type': 'application/json' },
       body: value === undefined ? undefined : JSON.stringify(value),
     });
     if (response.status === 204) return null as T;
@@ -32,15 +38,17 @@ export class TelemetryApi {
     return await response.json() as T;
   }
 
-  view({ view, from, q }: IViewsInput): Promise<unknown> {
+  async view({ view, from, q }: IViewsInput): Promise<unknown> {
+    if (view === 'alerts') return { alerts: await this.management.listAlerts() };
+    if (view === 'alerts/active') return { alerts: await this.active() };
     const search = new URLSearchParams();
     if (from) search.set('from', from);
     if (q) search.set('q', q);
-    return this.request(view + (view === 'pipeline' && search.size ? '?' + search.toString() : ''));
+    return this.request('pipeline' + (search.size ? '?' + search.toString() : ''));
   }
 
-  change({ resource, id, method, value }: IChangeInput): Promise<unknown> {
-    return this.request(resource + (id ? '/' + id : ''), value, method, method === 'POST' && resource === 'dashboards');
+  active(): Promise<readonly IActiveTelemetryAlert[]> {
+    return this.management.active((queries) => this.batch(queries));
   }
 
   private batch(queries: readonly ITelemetryMqlBatchItem[]): Promise<ITelemetryMqlBatchResult> {
@@ -52,7 +60,7 @@ export class TelemetryApi {
     const tileGroups = telemetryHealthQueries({ window, group: 'tile' }).find(({ id }) => id === 'groups')!;
     const [health, active] = await Promise.all([
       this.batch([...routeQueries, { ...tileGroups, id: 'tiles' }]),
-      this.request<{ alerts: readonly IActiveTelemetryAlert[] }>('alerts/active'),
+      this.active(),
     ]);
     const topErrors = resultDataset(health, 'errors');
     const sampleQueries = topErrors.kind === 'table' ? telemetryHealthSamples(topErrors.rows, topErrors.meta) : [];
@@ -62,7 +70,7 @@ export class TelemetryApi {
       : sample.dataset.kind === 'events' ? sample.dataset.rows[0] ?? null : null]));
     return {
       window, summary: resultDataset(health, 'summary'), pages: resultDataset(health, 'groups'),
-      tiles: resultDataset(health, 'tiles'), topErrors, errorSamples, alerts: active.alerts,
+      tiles: resultDataset(health, 'tiles'), topErrors, errorSamples, alerts: active,
     };
   }
 

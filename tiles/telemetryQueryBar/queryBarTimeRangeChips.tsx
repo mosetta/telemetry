@@ -1,4 +1,4 @@
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
 import type { ReactElement } from 'react';
 
 export interface ITimeRangeChipsProps {

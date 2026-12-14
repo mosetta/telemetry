@@ -1,11 +1,11 @@
 /**
  * @ui-surface workbench.telemetry-query-bar — Telemetry filter and time-range query bar
- * @ui-case workbench.telemetry-query-bar.query-and-recents — Query bar displays unavailable notice without telemetry capability, validates and submits queries, applies time-range chips, pins period, and manages recents modal
+ * @ui-case workbench.telemetry-query-bar.query-and-recents — Query bar displays unavailable notice when signed out, validates and submits queries, applies time-range chips, pins period, and manages recents modal
  */
 import { defineComponentSide, useIsPreviewMode, useRoute, useSettings } from '@mosetta/react';
 import { useTelemetryRedirect } from '../workbench/telemetryRedirect';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
+import { useProjectKey } from '../workbench/projectInfo';
 import { useSelectedScope } from '../workbench/selectedScope';
 import { WorkbenchAddress } from '../workbench/workbenchAddress';
 import { RecentQueriesStore, type IRecentTelemetryQuery } from '../../src/telemetry/telemetryRecents';
@@ -42,7 +42,7 @@ function TelemetryUnavailableNotice(): ReactElement {
          data-test-id="telemetry-unavailable">
       <h1 className="tel-title">Telemetry</h1>
       <p className="tel-subtitle">
-        Telemetry is not enabled on this host. Configure TELEMETRY_INGEST_URL and TELEMETRY_INGEST_SECRET (or run mosetta dev) to inspect route traces and errors.
+        Sign in to inspect this project.
       </p>
     </div>
   );
@@ -51,7 +51,7 @@ function TelemetryUnavailableNotice(): ReactElement {
 function TelemetryQueryBar(): ReactElement {
   const preview = useIsPreviewMode();
   const settings = useSettings<ITelemetryQueryBarSettings>();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
   const route = useRoute();
   const { router, redirect } = useTelemetryRedirect();
   const scopeId = useSelectedScope();
@@ -83,7 +83,7 @@ function TelemetryQueryBar(): ReactElement {
   const activeTab = QueryBarController.resolveActiveTab(settings.activeTab, pathname);
 
   const { formActions, applyAndRun } = createQueryBarActions({
-    preview, endpoint: endpoint ?? '/__mosetta__/telemetry', activeTab, pathname, base, scopeId, router, draft, q, executedAtMs,
+    preview, activeTab, pathname, base, scopeId, router, draft, q, executedAtMs,
     isParsedOk: parsedDraft.ok, periodInfo: period.info, focused, activeIdx, suggestions,
     recentsStore, inputRef, setDraft, setFocused, setActiveIdx, setRecents, setRecentsOpen, triggerCopy,
   });

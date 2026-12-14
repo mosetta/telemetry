@@ -1,0 +1,4 @@
+services:
+  clickhouse:
+    ports:
+      - "${CLUSTER_BIND_IP:?Set a private cluster interface}:8123:8123"

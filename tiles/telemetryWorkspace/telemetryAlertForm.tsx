@@ -4,8 +4,8 @@ import { Link } from '@mosetta/react';
 import type {
   ITelemetryAlertDefinition, ITelemetryAlertRule,
   TTelemetryAlertOperator, TTelemetryAlertSeverity, TTelemetryAlertTarget,
-} from '@mosetta/telemetry/management';
-import { QUERY_MAX_LENGTH, TelemetryQueryParser, type ITelemetryMqlBatchItem } from '@mosetta/telemetry/query';
+} from '../../server/src/management';
+import { QUERY_MAX_LENGTH, TelemetryQueryParser, type ITelemetryMqlBatchItem } from '../../server/src/query';
 import { Select } from '@mosetta/ui';
 import '@mosetta/ui/select.css';
 import { useState, type ReactElement } from 'react';
@@ -172,7 +172,7 @@ export function TelemetryAlertForm({ endpoint, location, rule, preset, window, o
   readonly window: string | null;
   readonly onSaved: () => void;
 }): ReactElement {
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   const [draft, setDraft] = useState(() => queryDraft(rule, preset, window));
   const [threshold, setThreshold] = useState(() => String(draft.threshold));
   const [preview, setPreview] = useState<ITelemetryMqlBatchItem | null>(null);

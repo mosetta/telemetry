@@ -1,4 +1,4 @@
-import type { IPipelineEdge, IPipelineResult, IPipelineStageNode } from '@mosetta/telemetry';
+import type { IPipelineEdge, IPipelineResult, IPipelineStageNode } from '../../server/src/types';
 
 export interface IPositionedPipelineNode {
   readonly node: IPipelineStageNode;

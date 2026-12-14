@@ -1,7 +1,7 @@
 import { useTelemetryPort } from './telemetryPort';
 import { Errors } from '@mosetta/core';
-import { TELEMETRY_MANAGE_PERMISSION } from '@mosetta/telemetry/management';
-import type { IActiveTelemetryAlert } from '@mosetta/telemetry/management';
+import { TELEMETRY_MANAGE_PERMISSION } from '../../server/src/management';
+import type { IActiveTelemetryAlert } from '../../server/src/management';
 import { useEffect, useState } from 'react';
 import type { IProjectInfo } from '../workbench/projectInfo';
 import { telemetryHref, type ITelemetryLocation } from './telemetryWorkspaceModel';
@@ -24,7 +24,7 @@ export function canManageTelemetry(project: IProjectInfo): boolean {
 export function useActiveTelemetryAlerts(endpoint?: string): IActiveTelemetryState {
   const [snapshot, setSnapshot] = useState<{ endpoint: string; alerts: readonly IActiveTelemetryAlert[]; error: string | null } | null>(null);
   const [revision, setRevision] = useState(0);
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   useEffect(() => {
     if (!endpoint) return undefined;
     const ctrl = new AbortController();

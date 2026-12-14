@@ -2,7 +2,7 @@
  * @ui-surface workbench.telemetry-explorer — MQL query runner and dataset visualization
  * @ui-case workbench.telemetry-explorer.query-dataset — Explorer runs a query, changes visualization, sorts results, and exposes CSV and JSON export
  */
-import { QUERY_MAX_LENGTH, TelemetryQueryParser, TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
+import { QUERY_MAX_LENGTH, TelemetryQueryParser, TelemetryTimeRangeParser } from '../../server/src/query';
 import { Select } from '@mosetta/ui';
 import '@mosetta/ui/select.css';
 import { useMemo, useState, type KeyboardEvent, type ReactElement } from 'react';

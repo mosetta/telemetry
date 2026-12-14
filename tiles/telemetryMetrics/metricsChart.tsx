@@ -1,4 +1,4 @@
-import type { IAggregateColumn, IAggregateResult } from '@mosetta/telemetry';
+import type { IAggregateColumn, IAggregateResult } from '../../server/src/types';
 import type { ReactElement } from 'react';
 import { TelemetryFormat } from '../../src/telemetry/telemetryFormat';
 

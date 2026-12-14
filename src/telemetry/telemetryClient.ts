@@ -1,205 +1,102 @@
-import type { IAggregateResult, IPipelineResult, ITelemetryQueryResult } from '@mosetta/telemetry';
-import type { ITelemetryMqlBatchItem, ITelemetryMqlQuery, TTelemetryDataset } from '@mosetta/telemetry/query';
+import type { IAggregateResult, IPipelineResult, ITelemetryQueryResult } from '../../server/src/types';
+import type { ITelemetryMqlBatchItem, TTelemetryDataset } from '../../server/src/query';
 import type {
   IActiveTelemetryAlert, ITelemetryAlertDefinition, ITelemetryAlertRule, ITelemetryDashboard, ITelemetryDashboardDefinition,
-} from '@mosetta/telemetry/management';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+} from '../../server/src/management';
+import type { IProjectTelemetryCatalog } from '../../server/src/schema';
+import type { IChangeInput, IQueryInput, IViewsInput, TQueryResult } from '../../tiles/telemetryWorkspace/telemetryCommon';
 import { TelemetryRequestError } from '../errors';
 import { telemetryStateStore } from './telemetryState';
 
-export type TTelemetryFetch = typeof fetch;
-
-export interface ITelemetryQueryRequest {
+interface ITelemetryQueryRequest {
   readonly query: string;
   readonly signal?: AbortSignal;
-}
-
-export interface ITelemetryEventsRequest extends ITelemetryQueryRequest {
-  readonly limit: number;
 }
 
 export type TMqlResult
   = | { readonly id: string; readonly dataset: TTelemetryDataset; readonly error?: never }
   | { readonly id: string; readonly dataset?: never; readonly error: { readonly code: string; readonly message: string; readonly offset?: number } };
 
-export interface ITelemetryEmitPayload {
-  readonly name: string;
-  readonly stage?: string;
-  readonly kind?: string;
-  readonly tileBrand: string;
-  readonly tileName: string;
-  readonly route: string;
-  readonly attrs: Readonly<Record<string, unknown>>;
+interface ITelemetryActions {
+  schema(input: {}): Promise<IProjectTelemetryCatalog>;
+  query(input: IQueryInput): Promise<TQueryResult>;
+  dashboards(input: {}): Promise<{ dashboards: readonly ITelemetryDashboard[] }>;
+  read(input: IViewsInput): Promise<unknown>;
+  change(input: IChangeInput): Promise<unknown>;
 }
 
-/**
- * HTTP client for host telemetry endpoints (`/schema`, `/pipeline`, `/query`, `/aggregate`, `/emit`, `/tail`).
- * Normalizes failed responses into typed `TelemetryRequestError` instances.
- */
+/** All tiles call the installed palette's versioned actions. Aborted views discard late results. */
 export class TelemetryClient {
-  constructor(
-    private readonly endpoint: string,
-    private readonly fetchImpl: TTelemetryFetch = (...args) => fetch(...args),
-  ) {}
+  constructor(private readonly actions: ITelemetryActions) {}
 
-  /** Parse error body returned by host telemetry routes (including 400 INVALID_QUERY). */
-  static async readErrorMessage(res: Response, fallback: string): Promise<string> {
-    try {
-      const body = (await res.json()) as { error?: { message?: string; offset?: number } };
-      if (body?.error?.message) {
-        return typeof body.error.offset === 'number'
-          ? `${body.error.message} (at char ${body.error.offset + 1})`
-          : body.error.message;
-      }
-    } catch {
-      // fallback: response body is not valid JSON; use status code fallback message.
-    }
-    return `${fallback} (${res.status})`;
-  }
-
-  /** Fetch the declared telemetry schema catalog for the current project. */
   async fetchSchema(signal?: AbortSignal): Promise<IProjectTelemetryCatalog> {
-    return this.requestJson<IProjectTelemetryCatalog>(
-      `${this.endpoint}/schema`,
-      { credentials: 'include', signal },
-      'Telemetry schema request failed',
-    );
-  }
-
-  async fetchQuery(query: ITelemetryMqlQuery, signal?: AbortSignal): Promise<TTelemetryDataset> {
-    return this.fetchMql(query, signal);
+    const catalog = await this.actions.schema({});
+    signal?.throwIfAborted();
+    return catalog;
   }
 
   async fetchBatch(queries: readonly ITelemetryMqlBatchItem[], signal?: AbortSignal): Promise<readonly TMqlResult[]> {
-    const batch = await this.fetchMql<{ readonly results: readonly TMqlResult[] }>({ queries }, signal);
+    const batch = await this.actions.query({ queries });
+    signal?.throwIfAborted();
+    if (!('results' in batch)) throw new TelemetryRequestError('Expected an MQL batch');
     return batch.results;
   }
 
   async activeAlerts(signal?: AbortSignal): Promise<readonly IActiveTelemetryAlert[]> {
-    return (await this.get<{ alerts: readonly IActiveTelemetryAlert[] }>('/alerts/active', signal)).alerts;
+    const result = await this.actions.read({ view: 'alerts/active' }) as { alerts: IActiveTelemetryAlert[] };
+    signal?.throwIfAborted();
+    return result.alerts;
   }
 
   async alertRules(signal?: AbortSignal): Promise<readonly ITelemetryAlertRule[]> {
-    return (await this.get<{ alerts: readonly ITelemetryAlertRule[] }>('/alerts', signal)).alerts;
+    const result = await this.actions.read({ view: 'alerts' }) as { alerts: ITelemetryAlertRule[] };
+    signal?.throwIfAborted();
+    return result.alerts;
   }
 
-  saveAlert(definition: Partial<ITelemetryAlertDefinition>, id?: string): Promise<ITelemetryAlertRule> {
-    return this.mutate('alerts', { method: id ? 'PATCH' : 'POST', id, value: definition });
+  saveAlert(value: Partial<ITelemetryAlertDefinition>, id?: string): Promise<ITelemetryAlertRule> {
+    return this.actions.change({ resource: 'alerts', method: id ? 'PATCH' : 'POST', id, value }) as Promise<ITelemetryAlertRule>;
   }
 
-  deleteAlert(id: string): Promise<void> {
-    return this.mutate('alerts', { method: 'DELETE', id });
+  async deleteAlert(id: string): Promise<void> {
+    await this.actions.change({ resource: 'alerts', method: 'DELETE', id });
   }
 
   async dashboards(signal?: AbortSignal): Promise<readonly ITelemetryDashboard[]> {
-    return (await this.get<{ dashboards: readonly ITelemetryDashboard[] }>('/dashboards', signal)).dashboards;
+    const result = await this.actions.dashboards({});
+    signal?.throwIfAborted();
+    return result.dashboards;
   }
 
   saveDashboard(definition: ITelemetryDashboardDefinition, id?: string, updatedAtMs?: number): Promise<ITelemetryDashboard> {
-    return this.mutate('dashboards', {
-      method: id ? 'PATCH' : 'POST', id, value: { ...definition, updatedAtMs },
-      headers: id ? undefined : { 'if-none-match': '*' },
-    });
+    return this.actions.change({
+      resource: 'dashboards', method: id ? 'PATCH' : 'POST', id, value: { ...definition, updatedAtMs },
+    }) as Promise<ITelemetryDashboard>;
   }
 
-  deleteDashboard(id: string): Promise<void> {
-    return this.mutate('dashboards', { method: 'DELETE', id });
+  async deleteDashboard(id: string): Promise<void> {
+    await this.actions.change({ resource: 'dashboards', method: 'DELETE', id });
   }
 
-  /** Fetch pipeline stage counts, edges, and top-level KPI metrics. */
-  async fetchPipeline(options: ITelemetryQueryRequest): Promise<IPipelineResult> {
-    const params = this.buildQueryParams(options.query);
-    return this.requestJson<IPipelineResult>(
-      `${this.endpoint}/pipeline?${params.toString()}`,
-      { signal: options.signal },
-      'Pipeline load failed',
-    );
+  async fetchPipeline({ query: q, signal }: ITelemetryQueryRequest): Promise<IPipelineResult> {
+    const data = await this.actions.read({ view: 'pipeline', q, from: telemetryStateStore.defaultFromFor(q) });
+    signal?.throwIfAborted();
+    return data as IPipelineResult;
   }
 
-  /** Fetch paginated telemetry events matching a query. */
-  async fetchEvents(options: ITelemetryEventsRequest): Promise<ITelemetryQueryResult> {
-    const params = this.buildQueryParams(options.query);
-    params.set('limit', String(options.limit));
-    return this.requestJson<ITelemetryQueryResult>(
-      `${this.endpoint}/query?${params.toString()}`,
-      { signal: options.signal },
-      'Events query failed',
-    );
+  async fetchEvents({ query: q, limit, signal }: ITelemetryQueryRequest & { limit: number }): Promise<ITelemetryQueryResult> {
+    const data = await this.actions.query({ q, from: telemetryStateStore.defaultFromFor(q) });
+    signal?.throwIfAborted();
+    if (!('kind' in data) || data.kind !== 'events') throw new TelemetryRequestError('Expected an event query');
+    return { events: data.rows.slice(0, limit), total: data.totalEvents, hasMore: data.hasMore || data.rows.length > limit };
   }
 
-  /** Fetch aggregated metrics or timeseries rows for a pipe query. */
-  async fetchAggregate(options: ITelemetryQueryRequest): Promise<IAggregateResult> {
-    const params = this.buildQueryParams(options.query, true);
-    return this.requestJson<IAggregateResult>(
-      `${this.endpoint}/aggregate?${params.toString()}`,
-      { signal: options.signal },
-      'Aggregate query failed',
-    );
-  }
-
-  /** Emit a best-effort editor telemetry event without disrupting user interaction. */
-  async emitEvent(payload: ITelemetryEmitPayload): Promise<void> {
-    try {
-      await this.fetchImpl(`${this.endpoint}/emit`, {
-        method: 'POST',
-        credentials: 'include',
-        keepalive: true,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      // safe: best-effort editor telemetry must never disrupt query execution.
-    }
-  }
-
-  /** Build the Server-Sent Events live tail URL for a given query string. */
-  tailUrl(query: string): string {
-    const tailParams = new URLSearchParams();
-    if (query.trim()) tailParams.set('q', query.trim());
-    const qs = tailParams.toString();
-    return qs ? `${this.endpoint}/tail?${qs}` : `${this.endpoint}/tail`;
-  }
-
-  private buildQueryParams(query: string, alwaysIncludeQuery = false): URLSearchParams {
-    const params = new URLSearchParams();
-    const from = telemetryStateStore.defaultFromFor(query);
-    if (from) params.set('from', from);
-    if (alwaysIncludeQuery) params.set('q', query);
-    else if (query.trim()) params.set('q', query.trim());
-    return params;
-  }
-
-  private fetchMql<T>(body: ITelemetryMqlQuery | { readonly queries: readonly ITelemetryMqlBatchItem[] }, signal?: AbortSignal): Promise<T> {
-    return this.requestJson(`${this.endpoint}/query`, {
-      method: 'POST', credentials: 'include', signal,
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }, 'Telemetry query failed');
-  }
-
-  private get<T>(path: string, signal?: AbortSignal): Promise<T> {
-    return this.requestJson(`${this.endpoint}${path}`, { credentials: 'include', signal }, 'Telemetry request failed');
-  }
-
-  private mutate<T>(resource: 'alerts' | 'dashboards', { method, id, value, headers }: {
-    readonly method: 'POST' | 'PATCH' | 'DELETE';
-    readonly id?: string;
-    readonly value?: unknown;
-    readonly headers?: Readonly<Record<string, string>>;
-  }): Promise<T> {
-    const body = value === undefined ? undefined : JSON.stringify(value);
-    return this.requestJson(`${this.endpoint}/${resource}${id ? `/${encodeURIComponent(id)}` : ''}`, {
-      method, credentials: 'include', body,
-      headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
-    }, 'Telemetry change failed');
-  }
-
-  private async requestJson<T>(url: string, init: RequestInit, fallbackError: string): Promise<T> {
-    const res = await this.fetchImpl(url, init);
-    if (!res.ok) {
-      const message = await TelemetryClient.readErrorMessage(res, fallbackError);
-      throw new TelemetryRequestError(message, res.status);
-    }
-    if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+  async fetchAggregate({ query: q, signal }: ITelemetryQueryRequest): Promise<IAggregateResult> {
+    const data = await this.actions.query({ q, from: telemetryStateStore.defaultFromFor(q) });
+    signal?.throwIfAborted();
+    if (!('kind' in data) || data.kind === 'events' || data.kind === 'funnel') throw new TelemetryRequestError('Expected a metric query');
+    const rows = data.rows.map((row) => Object.fromEntries(Object.entries(row)
+      .filter((entry): entry is [string, string | number] => typeof entry[1] === 'string' || typeof entry[1] === 'number')));
+    return { ...data, rows, kind: data.kind === 'kpi' ? 'scalar' : data.kind };
   }
 }

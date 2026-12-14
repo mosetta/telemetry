@@ -1,4 +1,4 @@
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 import {
   DEFAULT_PIPE_TEMPLATES,
   RELATIVE_TIME_VALUES,

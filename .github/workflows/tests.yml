@@ -26,6 +26,33 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir server install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build --out "$RUNNER_TEMP/telemetry"
       - run: node test/verifyBuild.mjs "$RUNNER_TEMP/telemetry"
+  collector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.11.18.10-alpine
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: '1'
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --query 'SELECT 1'"
+          --health-interval 5s --health-timeout 4s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - run: pnpm --dir server install --frozen-lockfile
+      - run: pnpm --dir server test
+        env:
+          MOSETTA_TEST_CLICKHOUSE_URL: http://127.0.0.1:8123
+      - run: docker build --tag telemetry-ingest:test server

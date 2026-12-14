@@ -1,5 +1,5 @@
-import type { ITelemetryEvent } from '@mosetta/telemetry';
-import { TELEMETRY_HEALTH_WINDOWS, TelemetryTimeRangeParser, type TTelemetryDataset, type TTelemetryHealthWindow } from '@mosetta/telemetry/query';
+import type { ITelemetryEvent } from '../../server/src/types';
+import { TELEMETRY_HEALTH_WINDOWS, TelemetryTimeRangeParser, type TTelemetryDataset, type TTelemetryHealthWindow } from '../../server/src/query';
 import { TELEMETRY_QUERY_PARAM } from '../../src/telemetry/telemetryState';
 import { WorkbenchAddress, WORKBENCH_NODE_PARAM } from '../workbench/workbenchAddress';
 import type { IProjectInfo } from '../workbench/projectInfo';

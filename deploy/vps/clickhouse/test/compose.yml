@@ -1,0 +1,26 @@
+services:
+  clickhouse:
+    ports:
+      - "127.0.0.1::8123"
+  edge-runtime:
+    image: node:24-alpine
+    profiles: [host]
+  garage:
+    image: dxflrs/garage:v2.0.0
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Set GARAGE_RPC_SECRET in .env (64 hex chars)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env}
+    volumes:
+      - ./clickhouse/test/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+    networks:
+      - mosetta
+
+volumes:
+  garage_meta:
+  garage_data:
+
+networks:
+  mosetta:

@@ -4,10 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DI_CONTAINER_TOKEN, DiContainer, GlobalScope } from '@mosetta/di';
 import { nodeStatesOf, ProvideDi, ProvideDiScope, ProvideNode } from '@mosetta/react/internal';
-import { PAGE_MANAGER_TOKEN, ROUTER_TOKEN } from '@mosetta/runtime/client';
-import type { IAggregateResult, IPipelineResult, ITelemetryEvent, ITelemetryQueryResult } from '@mosetta/telemetry';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+import { EXTENSION_CONTEXT_TOKEN, PAGE_MANAGER_TOKEN, ROUTER_TOKEN } from '@mosetta/runtime/client';
+import type { IAggregateResult, IPipelineResult, ITelemetryEvent } from '../server/src/types';
+import type { IProjectTelemetryCatalog } from '../server/src/schema';
 import { telemetryStateStore } from '../src/telemetry/telemetryState';
+import alertBanner from '../tiles/alertBanner/alertBanner.component';
+import telemetryLink from '../tiles/telemetryLink/telemetryLink.component';
 import workspace from '../tiles/telemetryWorkspace/telemetryWorkspace.component';
 import telemetryCatalogTile from '../tiles/telemetryCatalog/telemetryCatalog.component';
 import telemetryEventsTile from '../tiles/telemetryEvents/telemetryEvents.component';
@@ -42,6 +44,7 @@ function mountTile(
     readonly settings?: Record<string, unknown>;
     readonly error?: Error;
     readonly nodeId?: string;
+    readonly extension?: { tile: string; context: unknown };
   } = {},
 ): IMountedHarness {
   const di = new DiContainer();
@@ -75,11 +78,14 @@ function mountTile(
     subscribe: () => () => undefined,
   } as never);
 
+  if (options.extension) di.registerValueOfToken(EXTENSION_CONTEXT_TOKEN, {
+    snapshot: () => options.extension?.context, subscribe: () => () => undefined,
+  });
   const nodeId = options.nodeId ?? 'test-node';
   nodeStatesOf(di).set(nodeId, {
     node: {
       id: nodeId,
-      reference: '@mosetta/telemetry-app@0.0.1/telemetryWorkspace',
+      reference: '@mosetta/telemetry@0.1.0/' + (options.extension?.tile ?? 'telemetryWorkspace'),
       settings: options.settings ?? {},
       children: [],
     },
@@ -133,7 +139,7 @@ function setInputValue(input: HTMLInputElement, value: string): void {
 
 function stubProjectFetch(
   handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
-  telemetryEndpoint: string | null = '/__mosetta__/telemetry',
+  signedIn = true,
 ): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -142,11 +148,12 @@ function stubProjectFetch(
         host: 'shop.mosetta.dev',
         publicOrigin: 'https://shop.mosetta.dev',
         pages: [],
-        signedIn: null,
+        signedIn: signedIn ? { via: 'oidc', login: 'user' } : null,
+        may: signedIn ? [{ projectId: 'site', permission: '*', scopeId: '*' }] : [],
         authOrigin: null,
         platformOrigin: null,
         disabledDistributions: [],
-        capabilities: telemetryEndpoint ? { telemetry: telemetryEndpoint } : {},
+        capabilities: {},
         icon: null,
       });
     }
@@ -168,11 +175,53 @@ afterEach(async () => {
     if (harness) await harness.unmount();
   }
   ProjectInfoStore.reset();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('UI surfaces coverage (jsdom)', () => {
+  it('shows only critical alerts in the Home slot and refreshes after a one-hour mute', async () => {
+    let muted = false;
+    const alert = { rule: { id: 'errors', name: 'Checkout errors', severity: 'critical', window: '1h' }, value: 8, query: 'level=error' };
+    const warning = { ...alert, rule: { ...alert.rule, id: 'slow', name: 'Slow page', severity: 'warn' } };
+    const requests: string[] = [];
+    stubProjectFetch((url, init) => {
+      requests.push(url);
+      const input = JSON.parse(String(init?.body));
+      if (url.endsWith('/changeView')) {
+        expect(input).toMatchObject({ resource: 'alerts', method: 'PATCH', id: 'errors' });
+        expect(input.value.mutedUntilMs).toBeGreaterThan(Date.now() + 3599000);
+        muted = true;
+        return Response.json(alert.rule);
+      }
+      expect(input).toEqual({ view: 'alerts/active' });
+      return Response.json({ alerts: muted ? [warning] : [warning, alert] });
+    });
+    const harness = mountTile(alertBanner.Component, {
+      extension: { tile: 'alertBanner', context: { base: '/workbench', host: 'shop', signedIn: true } },
+    });
+    await flushMicrotasks();
+    expect(harness.container.textContent).toContain('Checkout errors');
+    expect(harness.container.textContent).not.toContain('Slow page');
+    expect(harness.container.querySelector('a')?.href).toContain('/workbench/telemetry?q=level%3Derror');
+    act(() => harness.container.querySelector<HTMLButtonElement>('[data-test-id="telemetry-alert-banner-mute"]')?.click());
+    await flushMicrotasks();
+    expect(harness.container.querySelector('[data-test-id="telemetry-alert-banner"]')).toBeNull();
+    expect(requests).toEqual(['readView', 'changeView', 'readView'].map((name) =>
+      '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/' + name));
+  });
+
+  it('mounts the navigation guest only for an installed managed route', async () => {
+    const context = { base: '/workbench', signedIn: true, scopeId: 'common', pages: [{ pattern: '/workbench/telemetry' }] };
+    const nav = mountTile(telemetryLink.Component, { extension: { tile: 'telemetryLink', context } });
+    expect(nav.container.querySelector('a')?.getAttribute('href')).toBe('/workbench/telemetry');
+    const missing = mountTile(telemetryLink.Component, { extension: { tile: 'telemetryLink', context: { ...context, pages: [] } } });
+    expect(missing.container.querySelector('a')).toBeNull();
+    const standalone = mountTile(alertBanner.Component);
+    expect(standalone.container.textContent).toBe('');
+  });
+
   it.each([
     ['health', ['query']], ['explorer', ['query', 'readSchema']],
     ['alerts', ['readView', 'readView']], ['dashboards', ['listDashboards']],
@@ -193,7 +242,7 @@ describe('UI surfaces coverage (jsdom)', () => {
     await flushMicrotasks(10);
     expect(harness.container.querySelector('[data-telemetry-view="' + view + '"]')).not.toBeNull();
     expect(harness.container.querySelector('.tel-error')).toBeNull();
-    const prefix = '/api/server-action/@mosetta/telemetry-app@0.0.1/telemetryWorkspace/server/';
+    const prefix = '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/';
     expect(requests.sort()).toEqual(actions.map((action) => prefix + action).sort());
   });
 
@@ -246,7 +295,7 @@ describe('UI surfaces coverage (jsdom)', () => {
 
     let shouldFail = false;
     stubProjectFetch((url) => {
-      if (url.includes('/schema')) {
+      if (url.endsWith('/readSchema')) {
         if (shouldFail) return new Response('Schema unavailable', { status: 503 });
         return Response.json(catalogPayload);
       }
@@ -280,10 +329,10 @@ describe('UI surfaces coverage (jsdom)', () => {
       telemetryStateStore.refresh();
     });
     await flushMicrotasks();
-    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Telemetry schema request failed (503)');
+    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Schema unavailable');
   });
 
-  it('@ui:workbench.telemetry-events.table-and-live-tail loads rows, expands details, appends filters, toggles live tail SSE stream, and surfaces errors', async () => {
+  it('@ui:workbench.telemetry-events.table-and-live-tail loads rows, expands details, appends filters, toggles live refresh, and surfaces errors', async () => {
     const sampleEvent: ITelemetryEvent = {
       ts: '2026-06-10T10:15:30.123Z',
       stage: 'edge',
@@ -310,32 +359,13 @@ describe('UI surfaces coverage (jsdom)', () => {
       message: 'Live click',
     };
 
-    const openedSources: Array<{ url: string; closed: boolean; onmessage: ((ev: MessageEvent) => void) | null; close: () => void }> = [];
-    class MockEventSource {
-      onmessage: ((ev: MessageEvent) => void) | null = null;
-
-      closed = false;
-
-      constructor(public readonly url: string) {
-        openedSources.push(this);
-      }
-
-      close(): void {
-        this.closed = true;
-      }
-    }
-    vi.stubGlobal('EventSource', MockEventSource);
-
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let items = [sampleEvent];
     let failQuery = false;
     stubProjectFetch((url) => {
       if (url.includes('/query')) {
         if (failQuery) return new Response('Query failed', { status: 500 });
-        const payload: ITelemetryQueryResult = {
-          events: [sampleEvent],
-          total: 1,
-          hasMore: false,
-        };
-        return Response.json(payload);
+        return Response.json({ kind: 'events', rows: items, totalEvents: items.length, hasMore: false });
       }
       return new Response('Not found', { status: 404 });
     });
@@ -364,26 +394,27 @@ describe('UI surfaces coverage (jsdom)', () => {
     await flushMicrotasks();
     expect(telemetryStateStore.readUrlState().q).toContain('event=request.end');
 
-    // Toggle Live Tail on and push an SSE frame
+    // Live updates use the same action and delegated identity as a manual refresh.
     const liveBtn = harness.container.querySelector<HTMLButtonElement>('[data-test-id="telemetry-live-toggle"]');
     expect(liveBtn?.textContent).toBe('Live Tail');
     act(() => {
       liveBtn?.click();
     });
     expect(liveBtn?.textContent).toBe('Live Tail: ON');
-    expect(openedSources).toHaveLength(1);
-
-    act(() => {
-      openedSources[0].onmessage?.(new MessageEvent('message', { data: JSON.stringify([incomingEvent]) }));
-    });
+    items = [incomingEvent, sampleEvent];
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await flushMicrotasks();
     expect(harness.container.textContent).toContain('Showing 2 of 2 events');
     expect(harness.container.textContent).toContain('checkout.click');
 
-    // Toggle Live Tail off closes EventSource
+    // Toggle Live Tail off stops refreshes
     act(() => {
       liveBtn?.click();
     });
-    expect(openedSources[0].closed).toBe(true);
+    items = [];
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(harness.container.textContent).toContain('Showing 2 of 2 events');
+    vi.useRealTimers();
     expect(liveBtn?.textContent).toBe('Live Tail');
 
     // Error state
@@ -392,13 +423,13 @@ describe('UI surfaces coverage (jsdom)', () => {
       telemetryStateStore.refresh();
     });
     await flushMicrotasks();
-    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Events query failed (500)');
+    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Query failed');
   });
 
   it('@ui:workbench.telemetry-kpis.summary-and-error-state displays traces, visitors, events, and highlighted error count, and shows fetch errors', async () => {
     let failPipeline = false;
     stubProjectFetch((url) => {
-      if (url.includes('/pipeline')) {
+      if (url.endsWith('/readView')) {
         if (failPipeline) return new Response('Unavailable', { status: 502 });
         const payload: IPipelineResult = {
           rootTraces: 42,
@@ -426,7 +457,7 @@ describe('UI surfaces coverage (jsdom)', () => {
       telemetryStateStore.refresh();
     });
     await flushMicrotasks();
-    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Pipeline load failed (502)');
+    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Unavailable');
   });
 
   it('@ui:workbench.telemetry-metrics.presets-and-visualizations switches presets, renders table/timeseries/scalar results with drill-down, and surfaces errors', async () => {
@@ -465,10 +496,10 @@ describe('UI surfaces coverage (jsdom)', () => {
 
     let mode: 'table' | 'timeseries' | 'scalar' | 'error' = 'table';
     stubProjectFetch((url) => {
-      if (url.includes('/aggregate')) {
+      if (url.endsWith('/query')) {
         if (mode === 'error') return new Response('Bad aggregate', { status: 400 });
         if (mode === 'timeseries') return Response.json(timeseriesResult);
-        if (mode === 'scalar') return Response.json(scalarResult);
+        if (mode === 'scalar') return Response.json({ ...scalarResult, kind: 'kpi' });
         return Response.json(tableResult);
       }
       return new Response('Not found', { status: 404 });
@@ -515,7 +546,7 @@ describe('UI surfaces coverage (jsdom)', () => {
       telemetryStateStore.refresh();
     });
     await flushMicrotasks();
-    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Aggregate query failed (400)');
+    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Bad aggregate');
   });
 
   it('@ui:workbench.telemetry-pipeline.stages-and-drilldown renders empty state, stage nodes, drills down to filtered events, and surfaces errors', async () => {
@@ -564,7 +595,7 @@ describe('UI surfaces coverage (jsdom)', () => {
 
     let state: 'empty' | 'populated' | 'error' = 'empty';
     stubProjectFetch((url) => {
-      if (url.includes('/pipeline')) {
+      if (url.endsWith('/readView')) {
         if (state === 'error') return new Response('Pipeline error', { status: 500 });
         return Response.json(state === 'empty' ? emptyPipeline : populatedPipeline);
       }
@@ -598,29 +629,26 @@ describe('UI surfaces coverage (jsdom)', () => {
       telemetryStateStore.refresh();
     });
     await flushMicrotasks();
-    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Pipeline load failed (500)');
+    expect(harness.container.querySelector('.tel-error')?.textContent).toContain('Pipeline error');
   });
 
-  it('@ui:workbench.telemetry-query-bar.query-and-recents shows unavailable notice without capability, validates/submits queries, applies chips, pins period, and manages recents', async () => {
-    // 1. Unavailable notice when host has no telemetry capability
-    stubProjectFetch(() => new Response('Not found', { status: 404 }), null);
+  it('@ui:workbench.telemetry-query-bar.query-and-recents shows unavailable notice when signed out, validates/submits queries, applies chips, pins period, and manages recents', async () => {
+    // 1. Unavailable notice when signed out
+    stubProjectFetch(() => new Response('Not found', { status: 404 }), false);
     const unavailable = mountTile(telemetryQueryBarTile.Component);
     await flushMicrotasks();
     expect(unavailable.container.querySelector('[data-test-id="telemetry-unavailable"]')).not.toBeNull();
-    expect(unavailable.container.textContent).toContain('Telemetry is not enabled on this host');
+    expect(unavailable.container.textContent).toContain('Sign in to inspect this project.');
     await unavailable.unmount();
 
-    // 2. Active query bar with telemetry capability
+    // 2. Active query bar when signed in
     ProjectInfoStore.reset();
     stubProjectFetch((url) => {
-      if (url.includes('/schema')) {
+      if (url.endsWith('/readSchema')) {
         return Response.json({ schemaHash: 's1', events: [], groups: [] } satisfies IProjectTelemetryCatalog);
       }
-      if (url.includes('/emit')) {
-        return new Response(null, { status: 204 });
-      }
       return new Response('Not found', { status: 404 });
-    }, '/__mosetta__/telemetry');
+    });
 
     const harness = mountTile(telemetryQueryBarTile.Component, {
       settings: { showNav: true, activeTab: 'events' },

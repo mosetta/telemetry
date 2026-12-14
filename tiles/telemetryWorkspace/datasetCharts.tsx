@@ -1,4 +1,4 @@
-import type { TTelemetryDataset } from '@mosetta/telemetry/query';
+import type { TTelemetryDataset } from '../../server/src/query';
 import type { ReactElement } from 'react';
 import { datasetRows, metricDelta, printableCell } from './telemetryWorkspaceModel';
 

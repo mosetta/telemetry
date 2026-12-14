@@ -5,13 +5,13 @@
 import { Errors } from '@mosetta/core';
 import { defineComponentSide, useIsPreviewMode, useRoute, useSettings } from '@mosetta/react';
 import { useTelemetryRedirect } from '../workbench/telemetryRedirect';
-import type { IAggregateResult } from '@mosetta/telemetry';
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
+import type { IAggregateResult } from '../../server/src/types';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
 import { useEffect, useState, type ReactElement } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
+import { useProjectKey } from '../workbench/projectInfo';
 import { useSelectedScope } from '../workbench/selectedScope';
 import { WorkbenchAddress } from '../workbench/workbenchAddress';
-import { TelemetryClient } from '../../src/telemetry/telemetryClient';
+import { useTelemetryPort } from '../telemetryWorkspace/telemetryPort';
 import { PREVIEW_TELEMETRY_METRICS } from '../../src/telemetry/telemetryPreviewData';
 import {
   TelemetryStateStore,
@@ -92,7 +92,8 @@ function formatMetricsMeta(loading: boolean, result: IAggregateResult | null): s
 function TelemetryMetrics(): ReactElement | null {
   const preview = useIsPreviewMode();
   const settings = useSettings<ITelemetryMetricsSettings>();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
+  const client = useTelemetryPort();
   const route = useRoute();
   const { router, redirect } = useTelemetryRedirect();
   const scopeId = useSelectedScope();
@@ -107,7 +108,6 @@ function TelemetryMetrics(): ReactElement | null {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();
     const done = telemetryStateStore.beginFetch();
-    const client = new TelemetryClient(endpoint);
 
     setLoading(true);
     setError(null);
@@ -128,7 +128,7 @@ function TelemetryMetrics(): ReactElement | null {
       ctrl.abort();
       done();
     };
-  }, [preview, endpoint, effectiveQuery, rev]);
+  }, [client, preview, endpoint, effectiveQuery, rev]);
 
   if (!preview && !endpoint) return null;
 

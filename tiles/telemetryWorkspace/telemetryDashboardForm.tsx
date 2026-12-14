@@ -1,8 +1,8 @@
 import { useTelemetryPort } from './telemetryPort';
 import { Errors } from '@mosetta/core';
 import { Link } from '@mosetta/react';
-import type { ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '@mosetta/telemetry/management';
-import { QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH, TelemetryQueryParser } from '@mosetta/telemetry/query';
+import type { ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '../../server/src/management';
+import { QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH, TelemetryQueryParser } from '../../server/src/query';
 import { Composer, ConfirmDialog, Select } from '@mosetta/ui';
 import '@mosetta/ui/composer.css';
 import '@mosetta/ui/dialog.css';
@@ -162,7 +162,7 @@ export function DashboardForm({ endpoint, location, draft, id, updatedAtMs, goTo
   readonly updatedAtMs?: number;
   readonly goTo: (href: string) => void;
 }): ReactElement {
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   const [values, setValues] = useState(draft ?? EMPTY_DASHBOARD);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);

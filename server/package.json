@@ -1,0 +1,27 @@
+{
+  "name": "telemetry-ingest",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Telemetry ingestion, stack symbolication and MQL queries for ClickHouse.",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "esbuild bin/telemetry-ingest.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/ingest.mjs",
+    "start": "node dist/ingest.mjs",
+    "check": "tsc --noEmit && pnpm run build",
+    "test": "pnpm run check && vitest run"
+  },
+  "dependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
+    "@mosetta/core": "0.0.61-stage.20261214200201",
+    "@mosetta/telemetry-core": "0.0.2-stage.20261214200201"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

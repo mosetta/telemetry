@@ -1,5 +1,5 @@
 import { Link } from '@mosetta/react';
-import type { ITelemetryCatalogGroup, ITelemetryEventSchema, ITelemetryFieldSchema } from '@mosetta/telemetry/schema';
+import type { ITelemetryCatalogGroup, ITelemetryEventSchema, ITelemetryFieldSchema } from '../../server/src/schema';
 import type { ReactElement } from 'react';
 import { TelemetryStateStore } from '../../src/telemetry/telemetryState';
 

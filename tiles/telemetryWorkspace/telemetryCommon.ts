@@ -1,7 +1,8 @@
+import type { IBadgeInput } from './entityBadges';
 import { ServerActionToken } from '@mosetta/server-action/core';
-import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '@mosetta/telemetry/query';
-import type { ITelemetryDashboard, ITelemetryDashboardDefinition } from '@mosetta/telemetry/management';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '../../server/src/query';
+import type { ITelemetryDashboard, ITelemetryDashboardDefinition } from '../../server/src/management';
+import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 
 export interface IQueryInput {
   readonly q?: string;
@@ -31,7 +32,8 @@ export const schemaToken = new ServerActionToken<{}, IProjectTelemetryCatalog>({
 export const queryToken = new ServerActionToken<IQueryInput, TQueryResult>({ serverModuleName, actionName: 'query' });
 export const healthToken = new ServerActionToken<IHealthInput, unknown>({ serverModuleName, actionName: 'health' });
 export const traceToken = new ServerActionToken<ITraceInput, unknown>({ serverModuleName, actionName: 'trace' });
-export const listToken = new ServerActionToken<{}, { dashboards: ITelemetryDashboard[] }>({ serverModuleName, actionName: 'listDashboards' });
+export const listToken = new ServerActionToken<{}, { dashboards: readonly ITelemetryDashboard[] }>({ serverModuleName, actionName: 'listDashboards' });
 export const saveToken = new ServerActionToken<TSaveDashboard, ITelemetryDashboard>({ serverModuleName, actionName: 'saveDashboard' });
 export const viewsToken = new ServerActionToken<IViewsInput, unknown>({ serverModuleName, actionName: 'readView' });
 export const changeToken = new ServerActionToken<IChangeInput, unknown>({ serverModuleName, actionName: 'changeView' });
+export const badgesToken = new ServerActionToken<IBadgeInput, unknown>({ serverModuleName, actionName: 'entityBadges' });

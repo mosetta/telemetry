@@ -1,4 +1,4 @@
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
 import { useEffect, useState } from 'react';
 import { WorkbenchAddress } from '../../tiles/workbench/workbenchAddress';
 
@@ -74,7 +74,7 @@ export class TelemetryStateStore {
     else if (typeof window !== 'undefined') window.location.assign(href);
   }
 
-  /** Parse error body returned by host telemetry routes (including 400 INVALID_QUERY). */
+  /** Parse a failed collector response (including 400 INVALID_QUERY). */
   static async readError(res: Response, fallback: string): Promise<string> {
     try {
       const body = (await res.json()) as { error?: { message?: string; offset?: number } };

@@ -235,78 +235,27 @@ describe('TelemetryFormat', () => {
 });
 
 describe('TelemetryClient', () => {
-  it('calls schema, pipeline, events, aggregate, emit, and tailUrl endpoints and surfaces typed errors', async () => {
-    const calls: { url: string; init?: RequestInit }[] = [];
-    const fetchImpl = vi.fn((input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      calls.push({ url, init });
-      if (url.includes('/schema')) return Promise.resolve(Response.json({ version: 1, events: [] }));
-      if (url.includes('/pipeline')) return Promise.resolve(Response.json({ stages: [], edges: [], totals: {} }));
-      if (url.includes('/query')) return Promise.resolve(Response.json({ events: [], nextCursor: null }));
-      if (url.includes('/aggregate')) return Promise.resolve(Response.json({ columns: [], rows: [] }));
-      if (url.includes('/emit')) return Promise.resolve(new Response(null, { status: 204 }));
-      return Promise.resolve(new Response('Not Found', { status: 404 }));
-    });
-
-    const client = new TelemetryClient('https://host.test/__mosetta/telemetry', fetchImpl);
-
-    await client.fetchSchema();
-    expect(calls[0].url).toBe('https://host.test/__mosetta/telemetry/schema');
-    expect(calls[0].init?.credentials).toBe('include');
-
-    await client.fetchPipeline({ query: 'level:error' });
-    const pipelineUrl = new URL(calls[1].url);
-    expect(pipelineUrl.pathname).toBe('/__mosetta/telemetry/pipeline');
-    expect(pipelineUrl.searchParams.get('q')).toBe('level:error');
-    expect(pipelineUrl.searchParams.get('from')).toBeTruthy();
-
-    // Explicit last=24h omits default from
-    await client.fetchEvents({ query: 'last=24h kind:http', limit: 25 });
-    const eventsUrl = new URL(calls[2].url);
-    expect(eventsUrl.pathname).toBe('/__mosetta/telemetry/query');
-    expect(eventsUrl.searchParams.get('from')).toBeNull();
-    expect(eventsUrl.searchParams.get('limit')).toBe('25');
-
-    // Aggregate always includes q param even if empty
-    await client.fetchAggregate({ query: '' });
-    const aggUrl = new URL(calls[3].url);
-    expect(aggUrl.pathname).toBe('/__mosetta/telemetry/aggregate');
-    expect(aggUrl.searchParams.has('q')).toBe(true);
-
-    // Emit succeeds and swallows errors silently
-    await client.emitEvent({
-      name: 'query.run',
-      tileBrand: '@mosetta/telemetry-app',
-      tileName: 'telemetry',
-      route: '/telemetry',
-      attrs: { count: 1 },
-    });
-    expect(calls[4].init?.method).toBe('POST');
-    expect(calls[4].init?.keepalive).toBe(true);
-
-    fetchImpl.mockRejectedValueOnce(new Error('network down'));
-    await expect(client.emitEvent({
-      name: 'query.run',
-      tileBrand: '@mosetta/telemetry-app',
-      tileName: 'telemetry',
-      route: '/telemetry',
-      attrs: {},
-    })).resolves.toBeUndefined();
-
-    // tailUrl
-    expect(client.tailUrl('')).toBe('https://host.test/__mosetta/telemetry/tail');
-    expect(client.tailUrl(' level:error ')).toBe('https://host.test/__mosetta/telemetry/tail?q=level%3Aerror');
-
-    // Error response throws TelemetryRequestError with parsed offset
-    fetchImpl.mockResolvedValueOnce(
-      new Response(JSON.stringify({ error: { message: 'Bad filter', offset: 2 } }), { status: 400 }),
-    );
-    await expect(client.fetchPipeline({ query: 'bad' })).rejects.toThrow(TelemetryRequestError);
-
-    fetchImpl.mockResolvedValueOnce(new Response('oops', { status: 500 }));
-    await expect(client.fetchSchema()).rejects.toMatchObject({
-      status: 500,
-      message: 'Telemetry schema request failed (500)',
-    });
+  it('uses the installed actions and discards results after a view is aborted', async () => {
+    const read = vi.fn(async () => ({ rootTraces: 7 }));
+    const schema = vi.fn(async () => ({ schemaHash: 'abc', events: [], groups: [] }));
+    const query = vi.fn(async () => ({ kind: 'events', rows: [{}, {}], hasMore: false, totalEvents: 2 }));
+    const change = vi.fn(async () => null);
+    const client = new TelemetryClient({ read, schema, query, change, dashboards: vi.fn() } as never);
+    expect(await client.fetchSchema()).toMatchObject({ schemaHash: 'abc' });
+    expect(await client.fetchPipeline({ query: 'level=error' })).toMatchObject({ rootTraces: 7 });
+    expect(read).toHaveBeenCalledWith({ view: 'pipeline', q: 'level=error', from: expect.any(String) });
+    expect(await client.fetchEvents({ query: 'last=24h', limit: 1 })).toEqual({ events: [{}], total: 2, hasMore: true });
+    expect(query).toHaveBeenCalledWith({ q: 'last=24h', from: undefined });
+    await expect(client.fetchBatch([{ id: 'x', q: 'last=24h' }])).rejects.toThrow(TelemetryRequestError);
+    const controller = new AbortController();
+    const pending = client.fetchSchema(controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await client.deleteDashboard('one');
+    await client.deleteAlert('two');
+    expect(change.mock.calls).toEqual([
+      [{ resource: 'dashboards', method: 'DELETE', id: 'one' }],
+      [{ resource: 'alerts', method: 'DELETE', id: 'two' }],
+    ]);
   });
 });

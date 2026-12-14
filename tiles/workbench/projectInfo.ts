@@ -5,16 +5,16 @@ export const PROJECT_INFO_PATH = '/__mosetta__/project';
 
 export interface IProjectInfo {
   readonly described: boolean;
-  readonly capabilities: { readonly telemetry?: string };
+  readonly host: string;
   readonly pages: readonly { readonly pattern: string; readonly name: string; readonly rev: number }[];
   readonly may?: readonly { readonly projectId: string; readonly permission: string; readonly scopeId: string }[] | null;
   readonly signedIn?: { readonly via: string } | null;
 }
 
-const UNAVAILABLE: IProjectInfo = { described: true, capabilities: {}, pages: [] };
+const UNAVAILABLE: IProjectInfo = { described: true, host: '', pages: [] };
 export const PREVIEW_PROJECT_INFO: IProjectInfo = {
   described: true,
-  capabilities: { telemetry: '/__mosetta__/telemetry' },
+  host: 'preview', signedIn: { via: 'preview' },
   pages: [{ pattern: '/pricing', name: 'pricing', rev: 2 }],
 };
 
@@ -36,7 +36,8 @@ export class ProjectInfoStore {
       .then(async (reply) => {
         if (!reply.ok) return null;
         const body = await reply.json() as Partial<IProjectInfo>;
-        return { ...body, described: true, pages: body.pages ?? [], capabilities: body.capabilities?.telemetry === '/__mosetta__/telemetry' ? { telemetry: body.capabilities.telemetry } : {} };
+        if (typeof body.host !== 'string') return null;
+        return { ...body, host: body.host, described: true, pages: body.pages ?? [] };
       })
       .catch(() => null);
   }
@@ -54,6 +55,10 @@ export function useProjectInfo(): IProjectInfo {
   return preview ? PREVIEW_PROJECT_INFO : project;
 }
 
-export function useHostCapability(key: 'telemetry'): string | null {
-  return useProjectInfo().capabilities[key] ?? null;
+export function projectKey(project: IProjectInfo): string | null {
+  return project.signedIn || project.may?.length ? project.host : null;
+}
+
+export function useProjectKey(): string | null {
+  return projectKey(useProjectInfo());
 }

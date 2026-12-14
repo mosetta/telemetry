@@ -1,4 +1,4 @@
-import type { ITelemetryEvent } from '@mosetta/telemetry';
+import type { ITelemetryEvent } from '../../server/src/types';
 import { TraceIdChip } from '@mosetta/ui';
 import '@mosetta/ui/error-notice.css';
 import { useState, type ReactElement } from 'react';

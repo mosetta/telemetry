@@ -3,18 +3,18 @@ import { PREVIEW_PROJECT_INFO, type IProjectInfo } from '../tiles/workbench/proj
 import { TelemetryWorkspace } from '../tiles/telemetryWorkspace/telemetryWorkspace';
 import { datasetCsv } from '../tiles/telemetryWorkspace/datasetView';
 import { DI_CONTAINER_TOKEN, DiContainer, GlobalScope } from '@mosetta/di';
-import { ProvideDi, ProvideDiScope } from '@mosetta/react/internal';
+import { ProvideDi, ProvideDiScope, ProvideNode, nodeStatesOf } from '@mosetta/react/internal';
 import { ROUTER_TOKEN } from '@mosetta/runtime/client';
-import type { ITelemetryEvent } from '@mosetta/telemetry';
-import type { ITelemetryMqlBatchItem, TTelemetryDataset } from '@mosetta/telemetry/query';
-import type { ITelemetryDashboard, ITelemetryDashboardWidget } from '@mosetta/telemetry/management';
+import type { ITelemetryEvent } from '../server/src/types';
+import type { ITelemetryMqlBatchItem, TTelemetryDataset } from '../server/src/query';
+import type { ITelemetryDashboard, ITelemetryDashboardWidget } from '../server/src/management';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ENDPOINT = '/__mosetta__/telemetry';
+const ENDPOINT = '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server';
 const PROJECT: IProjectInfo = {
   ...PREVIEW_PROJECT_INFO,
   may: [{ projectId: 'site', permission: 'content.edit', scopeId: '*' }],
@@ -59,6 +59,10 @@ let mounted: { host: HTMLDivElement; root: Root } | undefined;
 function mount(where: string, project = PROJECT) {
   const di = new DiContainer();
   di.registerValueOfToken(DI_CONTAINER_TOKEN, di);
+  nodeStatesOf(di).set('telemetry', {
+    node: { id: 'telemetry', reference: '@mosetta/telemetry@0.1.0/telemetryWorkspace', settings: {}, children: [] },
+    children: [], ssrRendered: false,
+  });
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -68,10 +72,10 @@ function mount(where: string, project = PROJECT) {
     window.history.replaceState(null, '', url.href);
     root.render(createElement(ProvideDi, { di },
       createElement(ProvideDiScope, { scope: GlobalScope.singleton() },
-        createElement(TelemetryWorkspace, {
+        createElement(ProvideNode, { value: { id: 'telemetry' } }, createElement(TelemetryWorkspace, {
           project, location: { base: '/workbench', scopeId: 'common' },
           search: url.searchParams,
-        }))));
+        })))));
   };
   const nav = vi.fn((href: string): Promise<boolean> => {
     place(href);
@@ -151,7 +155,7 @@ describe('Telemetry Workbench', () => {
   });
 
   it('renders, sorts, switches and exports an Explorer dataset @ui:workbench.telemetry-explorer.query-dataset', async () => {
-    const fetchMock = scenario((path, init) => path.endsWith('/schema')
+    const fetchMock = scenario((path, init) => path.endsWith('/readSchema')
       ? Response.json({ events: [], groups: [], schemaHash: 'preview' }) : answerBatch(init, () => timeseries));
     const { host } = mount('/workbench/telemetry?view=explorer&viz=table&q=%7C+stats+count+by+time%285m%29');
     await settle();
@@ -174,7 +178,7 @@ describe('Telemetry Workbench', () => {
     }));
     const saved: ITelemetryDashboard = { id: 'my-dashboard', slug: 'dashboard', title: 'Dashboard', description: '', widgets, updatedAtMs: 1 };
     const fixtures = new Map(widgets.map(({ id, viz }) => [id, { kpi, table, timeseries, funnel }[viz]]));
-    const fetchMock = scenario((path, init) => path.endsWith('/dashboards')
+    const fetchMock = scenario((path, init) => path.endsWith('/listDashboards')
       ? Response.json({ dashboards: [saved] }) : answerBatch(init, ({ id }) => fixtures.get(id)!));
     const { host } = mount('/workbench/telemetry?view=dashboards');
     await settle();
@@ -203,9 +207,9 @@ describe('Telemetry Workbench', () => {
     const saved: Record<string, unknown>[] = [];
     scenario((path, init) => {
       if (path.endsWith('/query')) return answerBatch(init, () => kpi);
-      if (path.endsWith('/alerts/active')) return Response.json({ alerts: [] });
-      if (init?.method !== 'POST') return Response.json({ alerts: saved });
-      const rule = { ...JSON.parse(bodyText(init)), id: 'saved' };
+      if (JSON.parse(bodyText(init)).view === 'alerts/active') return Response.json({ alerts: [] });
+      if (path.endsWith('/readView')) return Response.json({ alerts: saved });
+      const rule = { ...JSON.parse(bodyText(init)).value, id: 'saved' };
       saved.push(rule);
       return Response.json(rule, { status: 201 });
     });

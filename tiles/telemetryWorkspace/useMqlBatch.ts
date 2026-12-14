@@ -1,5 +1,5 @@
 import { useTelemetryPort } from './telemetryPort';
-import type { ITelemetryMqlBatchItem } from '@mosetta/telemetry/query';
+import type { ITelemetryMqlBatchItem } from '../../server/src/query';
 import { useEffect, useState } from 'react';
 import { Errors } from '@mosetta/core';
 import type { TMqlResult } from '../../src/telemetry/telemetryClient';
@@ -18,7 +18,7 @@ export function useMqlBatch(endpoint: string, queries: readonly ITelemetryMqlBat
   const [snapshot, setSnapshot] = useState<TMqlSnapshot | null>(null);
   const payload = JSON.stringify(queries);
   const key = `${endpoint}:${revision}:${payload}`;
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   useEffect(() => {
     if (payload === '[]') return undefined;
     const controller = new AbortController();

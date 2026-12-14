@@ -6,10 +6,10 @@ import { useTelemetryPort } from '../telemetryWorkspace/telemetryPort';
 import { Errors } from '@mosetta/core';
 import { defineComponentSide, useIsPreviewMode, useRoute, useSettings } from '@mosetta/react';
 import { useTelemetryRedirect } from '../workbench/telemetryRedirect';
-import type { IPipelineResult } from '@mosetta/telemetry';
-import { TelemetryTimeRangeParser } from '@mosetta/telemetry/query';
+import type { IPipelineResult } from '../../server/src/types';
+import { TelemetryTimeRangeParser } from '../../server/src/query';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
+import { useProjectKey } from '../workbench/projectInfo';
 import { useSelectedScope } from '../workbench/selectedScope';
 import { WorkbenchAddress } from '../workbench/workbenchAddress';
 import { PREVIEW_TELEMETRY_PIPELINE } from '../../src/telemetry/telemetryPreviewData';
@@ -44,7 +44,7 @@ const EMPTY_PIPELINE: IPipelineResult = {
 export function TelemetryPipeline(): ReactElement | null {
   const preview = useIsPreviewMode();
   const settings = useSettings<ITelemetryPipelineSettings>();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
   const route = useRoute();
   const { router, redirect } = useTelemetryRedirect();
   const scopeId = useSelectedScope();
@@ -54,7 +54,7 @@ export function TelemetryPipeline(): ReactElement | null {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const client = useTelemetryPort(endpoint);
+  const client = useTelemetryPort();
   useEffect(() => {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();

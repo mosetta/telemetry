@@ -1,11 +1,14 @@
 import type { ISiteOfCall } from '@mosetta/server-action/core';
-import { defineServerSide, DiInject, DiServerAction, ServerAction, SITE_TOKEN } from '@mosetta/server-action/server';
+import type { ITelemetry } from '@mosetta/telemetry-core';
+import { telemetryQueryRunEvent } from '../telemetryQueryBar/telemetryQueryBar.events';
+import { entityBadges, type IBadgeInput } from './entityBadges';
+import { TELEMETRY_TOKEN, DATABASE_TOKEN, type IDatabase, defineServerSide, DiInject, DiServerAction, ServerAction, SITE_TOKEN } from '@mosetta/server-action/server';
 import type { ICreateSchema, IServerActionAccess, IServerActionPayload } from '@mosetta/server-action/server';
-import { TELEMETRY_MANAGE_PERMISSION, type ITelemetryDashboard } from '@mosetta/telemetry/management';
-import { QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH } from '@mosetta/telemetry/query';
-import type { IProjectTelemetryCatalog } from '@mosetta/telemetry/schema';
+import { TELEMETRY_MANAGE_PERMISSION, type ITelemetryDashboard } from '../../server/src/management';
+import { QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH } from '../../server/src/query';
+import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 import { TelemetryApi } from './telemetryApi';
-import { changeToken, healthToken, listToken, queryToken, saveToken, schemaToken, traceToken, viewsToken } from './telemetryCommon';
+import { badgesToken, changeToken, healthToken, listToken, queryToken, saveToken, schemaToken, traceToken, viewsToken } from './telemetryCommon';
 import type { IChangeInput, IHealthInput, IQueryInput, ITraceInput, IViewsInput, TQueryResult, TSaveDashboard } from './telemetryCommon';
 
 const capabilities = ['host.outbound'] as const;
@@ -13,49 +16,57 @@ function tool(name: string, description: string, readOnly = true) {
   return { capabilities, readOnly, description, mcp: { name, description, readOnly } };
 }
 
-abstract class TelemetryAction<T, R> extends ServerAction<T, R> {
-  protected readonly api: TelemetryApi;
-
-  constructor(site: ISiteOfCall, private readonly write = false) {
-    super();
-    this.api = new TelemetryApi(site);
-  }
-
-  authorize({ request, caller }: IServerActionAccess<T>): boolean {
-    if (!Array.isArray(caller?.may)) return false;
-    // The host strips inbound assertions and supplies the target independently of the caller.
-    const raw = request.headers.get('x-mosetta-project-access');
-    if (!raw) return false;
-    try {
-      const { projectId } = JSON.parse(raw) as { projectId?: unknown };
-      if (typeof projectId !== 'string' || !projectId) return false;
-      return caller.may.some((grant: unknown) => {
-        if (!grant || typeof grant !== 'object') return false;
-        const { projectId: target, permission, scopeId } = grant as Record<string, unknown>;
-        if (target !== projectId || typeof permission !== 'string' || !permission || typeof scopeId !== 'string' || !scopeId) return false;
-        return !this.write || (scopeId === '*' && (permission === '*' || permission === TELEMETRY_MANAGE_PERMISSION || permission === 'content.edit'));
-      });
-    } catch {
-      // Invalid project context cannot authorize a read or a write.
-      return false;
-    }
+function targetOf(request: Request): string | null {
+  const raw = request.headers.get('x-mosetta-project-access');
+  if (!raw) return null;
+  try {
+    const target = JSON.parse(raw) as { projectId?: unknown };
+    return typeof target?.projectId === 'string' && target.projectId ? target.projectId : null;
+  } catch {
+    // Invalid assertions never grant access to the project.
+    return null;
   }
 }
 
-/** @action-case telemetry-app.schema [auth,validation,happy,error] — Read project fields, events, retention and MQL help */
+abstract class TelemetryAction<T, R> extends ServerAction<T, R> {
+  protected api!: TelemetryApi;
+
+  constructor(private readonly site: ISiteOfCall, private readonly db: IDatabase, private readonly write = false) {
+    super();
+  }
+
+  authorize({ request, caller }: IServerActionAccess<T>): boolean {
+    const projectId = targetOf(request);
+    if (!projectId || !Array.isArray(caller?.may)) return false;
+    const allowed = caller.may.some((grant: unknown) => {
+      if (!grant || typeof grant !== 'object') return false;
+      const { projectId: target, permission, scopeId } = grant as Record<string, unknown>;
+      if (target !== projectId || typeof permission !== 'string' || !permission || typeof scopeId !== 'string' || !scopeId) return false;
+      return !this.write || (scopeId === '*' && (permission === '*' || permission === TELEMETRY_MANAGE_PERMISSION || permission === 'content.edit'));
+    });
+    if (allowed) this.api = new TelemetryApi(this.site, this.db, projectId);
+    return allowed;
+  }
+}
+
+/** @action-case telemetry.schema [auth,validation,happy,error] — Read project fields, events, retention and MQL help */
 @DiServerAction(schemaToken, tool('telemetry_schema', 'Read project fields, palette events, retention and MQL examples.'))
 export class ReadSchema extends TelemetryAction<{}, IProjectTelemetryCatalog> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) { return z.object({}).strict(); }
 
   action() { return this.api.request<IProjectTelemetryCatalog>('schema'); }
 }
 
-/** @action-case telemetry-app.query [auth,validation,happy,error] — Execute a single MQL query or a batch */
+/** @action-case telemetry.query [auth,validation,happy,error] — Execute a single MQL query or a batch */
 @DiServerAction(queryToken, tool('telemetry_query', 'Run one MQL query (q with optional ISO bounds) or up to 12 queries (id, q, from, to). Use telemetry_schema for examples.'))
 export class Query extends TelemetryAction<IQueryInput, TQueryResult> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+  constructor(
+    @DiInject(SITE_TOKEN) site: ISiteOfCall,
+    @DiInject(DATABASE_TOKEN) db: IDatabase,
+    @DiInject(TELEMETRY_TOKEN) private readonly trace: ITelemetry,
+  ) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) {
     const q = z.string().max(QUERY_MAX_LENGTH);
@@ -68,43 +79,46 @@ export class Query extends TelemetryAction<IQueryInput, TQueryResult> {
       ? value.q === undefined && !value.from && !value.to : value.q !== undefined, 'Provide q or queries');
   }
 
-  action({ input }: IServerActionPayload<IQueryInput>) { return this.api.request<TQueryResult>('query', input); }
+  action({ input }: IServerActionPayload<IQueryInput>) {
+    this.trace.emit(telemetryQueryRunEvent, { batchSize: input.queries?.length ?? 1 });
+    return this.api.request<TQueryResult>('query', input);
+  }
 }
 
-/** @action-case telemetry-app.health [auth,validation,happy,error] — Summarize errors and active alerts */
+/** @action-case telemetry.health [auth,validation,happy,error] — Summarize errors and active alerts */
 @DiServerAction(healthToken, tool('site_health', 'Compare site health by page and tile version, with top errors, symbolicated samples and active alerts.'))
 export class SiteHealth extends TelemetryAction<IHealthInput, unknown> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) { return z.object({ window: z.enum(['1h', '24h', '7d']).optional() }).strict(); }
 
   action({ input }: IServerActionPayload<IHealthInput>) { return this.api.health(input); }
 }
 
-/** @action-case telemetry-app.trace [auth,validation,happy,error] — Retrieve a trace in chronological order */
+/** @action-case telemetry.trace [auth,validation,happy,error] — Retrieve a trace in chronological order */
 @DiServerAction(traceToken, tool('lookup_trace', 'Read up to 200 events for a trace ID over the last 14 days with available symbolicated stack frames.'))
 export class LookupTrace extends TelemetryAction<ITraceInput, unknown> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) { return z.object({ traceId: z.string().regex(/^\S{1,64}$/) }).strict(); }
 
   action({ input }: IServerActionPayload<ITraceInput>) { return this.api.trace(input.traceId); }
 }
 
-/** @action-case telemetry-app.list [auth,validation,happy,error] — List saved dashboards and widgets */
+/** @action-case telemetry.list [auth,validation,happy,error] — List saved dashboards and widgets */
 @DiServerAction(listToken, tool('list_dashboards', 'List the saved dashboards and MQL widget definitions for this project.'))
-export class ListDashboards extends TelemetryAction<{}, { dashboards: ITelemetryDashboard[] }> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+export class ListDashboards extends TelemetryAction<{}, { dashboards: readonly ITelemetryDashboard[] }> {
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) { return z.object({}).strict(); }
 
-  action() { return this.api.request<{ dashboards: ITelemetryDashboard[] }>('dashboards'); }
+  action() { return this.api.management.listDashboards(); }
 }
 
-/** @action-case telemetry-app.save [auth,validation,happy,error] — Save a validated dashboard by slug */
+/** @action-case telemetry.save [auth,validation,happy,error] — Save a validated dashboard by slug */
 @DiServerAction(saveToken, tool('save_dashboard', 'Create or replace the dashboard with this slug. Preview each widget with telemetry_query before saving.', false))
 export class SaveDashboard extends TelemetryAction<TSaveDashboard, ITelemetryDashboard> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site, true); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db, true); }
 
   createSchema({ builder: z }: ICreateSchema) {
     const title = z.string().min(1).max(120);
@@ -118,13 +132,13 @@ export class SaveDashboard extends TelemetryAction<TSaveDashboard, ITelemetryDas
     }).strict();
   }
 
-  action({ input }: IServerActionPayload<TSaveDashboard>) { return this.api.request<ITelemetryDashboard>('dashboards', input); }
+  action({ input }: IServerActionPayload<TSaveDashboard>) { return this.api.management.saveDashboard(input); }
 }
 
-/** @action-case telemetry-app.views [auth,validation,happy,error] — Read alert rules, active alerts or pipeline */
+/** @action-case telemetry.views [auth,validation,happy,error] — Read alert rules, active alerts or pipeline */
 @DiServerAction(viewsToken, { capabilities, readOnly: true, description: 'Read Workbench telemetry views.' })
 export class ReadView extends TelemetryAction<IViewsInput, unknown> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
 
   createSchema({ builder: z }: ICreateSchema) {
     return z.object({
@@ -136,10 +150,10 @@ export class ReadView extends TelemetryAction<IViewsInput, unknown> {
   action({ input }: IServerActionPayload<IViewsInput>) { return this.api.view(input); }
 }
 
-/** @action-case telemetry-app.change [auth,validation,happy,error] — Apply conditional changes to alerts and dashboards */
+/** @action-case telemetry.change [auth,validation,happy,error] — Apply conditional changes to alerts and dashboards */
 @DiServerAction(changeToken, { capabilities, description: 'Create, edit or remove a rule or dashboard in Workbench.' })
 export class ChangeView extends TelemetryAction<IChangeInput, unknown> {
-  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall) { super(site, true); }
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db, true); }
 
   createSchema({ builder: z }: ICreateSchema) {
     return z.object({
@@ -149,7 +163,28 @@ export class ChangeView extends TelemetryAction<IChangeInput, unknown> {
       (method === 'POST') === (id === undefined) && (method === 'DELETE') === (value === undefined));
   }
 
-  action({ input }: IServerActionPayload<IChangeInput>) { return this.api.change(input); }
+  action({ input }: IServerActionPayload<IChangeInput>) { return this.api.management.change(input); }
 }
 
-export default defineServerSide({ services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView] });
+/** @action-case telemetry.badges [auth,validation,happy,error] — Match a complete Workbench screen to active alerts */
+@DiServerAction(badgesToken, {
+  capabilities, readOnly: true, description: 'Active alerts for pages, blocks and palettes.', provides: 'mosetta.entity-badges',
+})
+export class EntityBadges extends TelemetryAction<IBadgeInput, unknown> {
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
+
+  createSchema({ builder: z }: ICreateSchema) {
+    const entity = z.object({
+      kind: z.enum(['page', 'block', 'palette']), id: z.string().min(1).max(512),
+      pattern: z.string().max(2048).optional(), page: z.string().max(512).nullable().optional(),
+      version: z.string().max(128).optional(),
+    }).strict();
+    return z.object({ entities: z.array(entity).max(1000) }).strict();
+  }
+
+  async action({ input }: IServerActionPayload<IBadgeInput>) {
+    return input.entities.length ? entityBadges(input, await this.api.active()) : [];
+  }
+}
+
+export default defineServerSide({ services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView, EntityBadges] });

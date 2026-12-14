@@ -1,4 +1,4 @@
-import type { ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '@mosetta/telemetry/management';
+import type { ITelemetryDashboardDefinition, ITelemetryDashboardWidget } from '../../server/src/management';
 import type { IExplorerSavedQuery } from './telemetryExplorer';
 
 const ACTION_FINISH = 'stage=action (event=action.ok or event=action.error)';

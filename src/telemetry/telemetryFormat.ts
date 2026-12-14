@@ -1,4 +1,4 @@
-import type { IAggregateColumn } from '@mosetta/telemetry';
+import type { IAggregateColumn } from '../../server/src/types';
 
 export interface IFormattedEventDateTime {
   readonly date: string;

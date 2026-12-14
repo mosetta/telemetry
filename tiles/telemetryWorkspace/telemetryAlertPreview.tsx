@@ -1,6 +1,6 @@
 import { Errors } from '@mosetta/core';
-import { telemetryAlertMatches, telemetryAlertQuery, type ITelemetryAlertDefinition } from '@mosetta/telemetry/management';
-import type { ITelemetryMqlBatchItem } from '@mosetta/telemetry/query';
+import { telemetryAlertMatches, telemetryAlertQuery, type ITelemetryAlertDefinition } from '../../server/src/management';
+import type { ITelemetryMqlBatchItem } from '../../server/src/query';
 import type { ReactElement } from 'react';
 import { DatasetWarnings } from './datasetView';
 import { datasetRows, printableCell, telemetryWindowBounds, windowOf } from './telemetryWorkspaceModel';

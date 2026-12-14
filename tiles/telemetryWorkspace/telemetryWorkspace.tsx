@@ -7,7 +7,7 @@ import '../../src/telemetry/telemetryShared.css';
 import { WorkbenchSkeleton } from '../content/workbenchSkeleton';
 import { TelemetryCatalog } from '../telemetryCatalog/telemetryCatalog.component';
 import { TelemetryPipeline } from '../telemetryPipeline/telemetryPipeline.component';
-import type { IProjectInfo } from '../workbench/projectInfo';
+import { projectKey, type IProjectInfo } from '../workbench/projectInfo';
 import { IExplorerSavedQuery, TelemetryExplorer } from './telemetryExplorer';
 import { TelemetryHealth } from './telemetryHealth';
 import { TELEMETRY_VIEWS, telemetryHref, VIZ_OPTIONS, type ITelemetryLocation, type TTelemetryView } from './telemetryWorkspaceModel';
@@ -82,7 +82,7 @@ function WorkspacePanel({ router, endpoint, project, location, search, view, sec
 export function TelemetryWorkspace(props: ITelemetryWorkspaceProps): ReactElement {
   const { router, redirect } = useTelemetryRedirect();
   const { project, location, search, section } = props;
-  const endpoint = project.capabilities.telemetry;
+  const endpoint = projectKey(project);
   const view = workspaceView(search, section);
   const title = TELEMETRY_VIEWS.find((item) => item.view === view)?.label ?? 'Telemetry';
   return (
@@ -116,7 +116,7 @@ export function TelemetryWorkspace(props: ITelemetryWorkspaceProps): ReactElemen
                                   view={view} /> : (
         <div className="tel-block">
           {project.described ? <p className="tel-card__meta"
-                                  data-test-id="telemetry-unavailable">Telemetry is unavailable on this host.</p>
+                                  data-test-id="telemetry-unavailable">Sign in to inspect this project.</p>
             : <WorkbenchSkeleton variant="telemetry"
                                  label="Loading telemetry"
                                  rows={3} />}

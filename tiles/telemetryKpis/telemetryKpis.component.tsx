@@ -5,8 +5,8 @@
 import { Errors } from '@mosetta/core';
 import { defineComponentSide, useIsPreviewMode, useSettings } from '@mosetta/react';
 import { useEffect, useState, type ReactElement } from 'react';
-import { useHostCapability } from '../workbench/projectInfo';
-import { TelemetryClient } from '../../src/telemetry/telemetryClient';
+import { useProjectKey } from '../workbench/projectInfo';
+import { useTelemetryPort } from '../telemetryWorkspace/telemetryPort';
 import { PREVIEW_TELEMETRY_KPIS } from '../../src/telemetry/telemetryPreviewData';
 import {
   telemetryStateStore,
@@ -26,7 +26,8 @@ const EMPTY_KPI = { rootTraces: 0, rootVisitors: 0, totalEvents: 0, totalErrors:
 function TelemetryKpis(): ReactElement | null {
   const preview = useIsPreviewMode();
   const settings = useSettings<ITelemetryKpisSettings>();
-  const endpoint = useHostCapability('telemetry');
+  const endpoint = useProjectKey();
+  const client = useTelemetryPort();
   const { q, rev } = useTelemetryQueryState({ query: settings.query, window: settings.window });
   const [counts, setCounts] = useState(() => (preview ? { ...PREVIEW_TELEMETRY_KPIS } : EMPTY_KPI));
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,6 @@ function TelemetryKpis(): ReactElement | null {
     if (preview || !endpoint) return undefined;
     const ctrl = new AbortController();
     const done = telemetryStateStore.beginFetch();
-    const client = new TelemetryClient(endpoint);
 
     setError(null);
     client.fetchPipeline({ query: q, signal: ctrl.signal })
@@ -59,7 +59,7 @@ function TelemetryKpis(): ReactElement | null {
       ctrl.abort();
       done();
     };
-  }, [preview, endpoint, q, rev]);
+  }, [client, preview, endpoint, q, rev]);
 
   if (!preview && !endpoint) return null;
 

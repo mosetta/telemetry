@@ -3,8 +3,8 @@ import type {
   IPipelineResult,
   ITelemetryEvent,
   ITelemetryQueryResult,
-} from '@mosetta/telemetry';
-import type { IProjectTelemetryCatalog, ITelemetryEventSchema } from '@mosetta/telemetry/schema';
+} from '../../server/src/types';
+import type { IProjectTelemetryCatalog, ITelemetryEventSchema } from '../../server/src/schema';
 
 const PREVIEW_PALETTE_EVENTS: readonly ITelemetryEventSchema[] = [
   {
