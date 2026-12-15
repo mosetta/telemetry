@@ -40,14 +40,25 @@ export class TelemetryApi {
 
   async view({ view, from, q }: IViewsInput): Promise<unknown> {
     if (view === 'alerts') return { alerts: await this.management.listAlerts() };
-    if (view === 'alerts/active') return { alerts: await this.active() };
+    if (view === 'alerts/active') return this.alertSnapshot();
     const search = new URLSearchParams();
     if (from) search.set('from', from);
     if (q) search.set('q', q);
     return this.request('pipeline' + (search.size ? '?' + search.toString() : ''));
   }
 
-  active(): Promise<readonly IActiveTelemetryAlert[]> {
+  async alertSnapshot(): Promise<{ alerts: readonly IActiveTelemetryAlert[]; unavailable?: boolean }> {
+    try {
+      return { alerts: await this.active() };
+    } catch (error) {
+      if (error instanceof CallerFetchError && error.code === 'COLLECTOR_NOT_CONFIGURED') {
+        return { alerts: [], unavailable: true };
+      }
+      throw error;
+    }
+  }
+
+  private active(): Promise<readonly IActiveTelemetryAlert[]> {
     return this.management.active((queries) => this.batch(queries));
   }
 

@@ -39,7 +39,7 @@ function fixture() {
     return error('NOT_FOUND', 'No route', 404);
   });
   const call = (action: string, input: object = {}, options: {
-    anonymous?: boolean; projectId?: string; permission?: string; scopeId?: string; disabled?: boolean;
+    anonymous?: boolean; projectId?: string; permission?: string; scopeId?: string; disabled?: boolean; offline?: boolean;
   } = {}) => {
     const { anonymous, projectId = 'shop', permission = 'content.edit', scopeId = '*', disabled } = options;
     const may = [{ projectId, permission, scopeId }];
@@ -49,14 +49,32 @@ function fixture() {
       ...(anonymous ? {} : { 'x-mosetta-identity': JSON.stringify({ ...PERSON, may }) }),
     };
     const host = disabled ? 'disabled' : 'shop';
-    return service.fetch(new Request(`https://${host}.projects.test/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/${action}`, {
+    return service.fetch(new Request(`https://${host}.projects.test/api/server-action/@mosetta/telemetry@0.1.1/telemetryWorkspace/server/${action}`, {
       method: 'POST', headers, body: JSON.stringify(input),
-    }), { DATABASE: disabled ? undefined : database, CALLER_OUTBOUND: { fetch } });
+    }), { DATABASE: disabled ? undefined : database, CALLER_OUTBOUND: options.offline ? null : { fetch } });
   };
   return { call, fetch, database };
 }
 
 describe('MCP project telemetry', () => {
+  it('keeps the store available without sending private queries to a public site', async () => {
+    const f = fixture();
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected public request'));
+    try {
+      const disconnected = { offline: true };
+      const alerts = await f.call('readView', { view: 'alerts/active' }, disconnected);
+      expect(alerts.status).toBe(200);
+      expect(await alerts.json()).toEqual({ alerts: [], unavailable: true });
+      const badges = await f.call('entityBadges', { entities: [{ kind: 'page', id: 'one' }] }, disconnected);
+      expect(await badges.json()).toEqual([]);
+      expect((await f.call('listDashboards', {}, disconnected)).status).toBe(200);
+      expect((await f.call('readSchema', {}, disconnected)).status).toBe(424);
+      expect(network).not.toHaveBeenCalled();
+    } finally {
+      network.mockRestore();
+    }
+  });
+
   it('uses valid MQL in every shared Workbench Health preset', () => {
     for (const window of TELEMETRY_HEALTH_WINDOWS) {
       for (const group of ['route', 'tile'] as const) {

@@ -43,8 +43,9 @@ export class TelemetryClient {
   }
 
   async activeAlerts(signal?: AbortSignal): Promise<readonly IActiveTelemetryAlert[]> {
-    const result = await this.actions.read({ view: 'alerts/active' }) as { alerts: IActiveTelemetryAlert[] };
+    const result = await this.actions.read({ view: 'alerts/active' }) as { alerts: IActiveTelemetryAlert[]; unavailable?: boolean };
     signal?.throwIfAborted();
+    if (result.unavailable) throw new TelemetryRequestError('The host has no collector connection.');
     return result.alerts;
   }
 

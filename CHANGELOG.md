@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.1
+
+- Keep private queries off the public network when the collector binding is missing. Alert rules and dashboards remain editable, and Workbench shows no stale badges or banners.
+
+## 0.1.0
+
+- Combine the Workbench palette and standalone collector in this repository. Store project rules and dashboards in the palette database and resolve stack frames through the host's source map API.

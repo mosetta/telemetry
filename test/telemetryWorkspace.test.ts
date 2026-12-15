@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ENDPOINT = '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server';
+const ENDPOINT = '/api/server-action/@mosetta/telemetry@0.1.1/telemetryWorkspace/server';
 const PROJECT: IProjectInfo = {
   ...PREVIEW_PROJECT_INFO,
   may: [{ projectId: 'site', permission: 'content.edit', scopeId: '*' }],
@@ -60,7 +60,7 @@ function mount(where: string, project = PROJECT) {
   const di = new DiContainer();
   di.registerValueOfToken(DI_CONTAINER_TOKEN, di);
   nodeStatesOf(di).set('telemetry', {
-    node: { id: 'telemetry', reference: '@mosetta/telemetry@0.1.0/telemetryWorkspace', settings: {}, children: [] },
+    node: { id: 'telemetry', reference: '@mosetta/telemetry@0.1.1/telemetryWorkspace', settings: {}, children: [] },
     children: [], ssrRendered: false,
   });
   const host = document.createElement('div');

@@ -85,7 +85,7 @@ function mountTile(
   nodeStatesOf(di).set(nodeId, {
     node: {
       id: nodeId,
-      reference: '@mosetta/telemetry@0.1.0/' + (options.extension?.tile ?? 'telemetryWorkspace'),
+      reference: '@mosetta/telemetry@0.1.1/' + (options.extension?.tile ?? 'telemetryWorkspace'),
       settings: options.settings ?? {},
       children: [],
     },
@@ -209,7 +209,7 @@ describe('UI surfaces coverage (jsdom)', () => {
     await flushMicrotasks();
     expect(harness.container.querySelector('[data-test-id="telemetry-alert-banner"]')).toBeNull();
     expect(requests).toEqual(['readView', 'changeView', 'readView'].map((name) =>
-      '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/' + name));
+      '/api/server-action/@mosetta/telemetry@0.1.1/telemetryWorkspace/server/' + name));
   });
 
   it('mounts the navigation guest only for an installed managed route', async () => {
@@ -242,7 +242,7 @@ describe('UI surfaces coverage (jsdom)', () => {
     await flushMicrotasks(10);
     expect(harness.container.querySelector('[data-telemetry-view="' + view + '"]')).not.toBeNull();
     expect(harness.container.querySelector('.tel-error')).toBeNull();
-    const prefix = '/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/';
+    const prefix = '/api/server-action/@mosetta/telemetry@0.1.1/telemetryWorkspace/server/';
     expect(requests.sort()).toEqual(actions.map((action) => prefix + action).sort());
   });
 

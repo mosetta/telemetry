@@ -28,7 +28,7 @@ describe('palette with an independent collector', () => {
       },
     };
     async function call(action: string, input = {}) {
-      const result = await service.fetch(new Request('https://project.test/api/server-action/@mosetta/telemetry@0.1.0/telemetryWorkspace/server/' + action, {
+      const result = await service.fetch(new Request('https://project.test/api/server-action/@mosetta/telemetry@0.1.1/telemetryWorkspace/server/' + action, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

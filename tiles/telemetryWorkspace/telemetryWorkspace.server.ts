@@ -1,3 +1,5 @@
+import { CallerFetchError } from '@mosetta/server-action/core';
+import type { IServerSide } from '@mosetta/server-action/server';
 import type { ISiteOfCall } from '@mosetta/server-action/core';
 import type { ITelemetry } from '@mosetta/telemetry-core';
 import { telemetryQueryRunEvent } from '../telemetryQueryBar/telemetryQueryBar.events';
@@ -183,8 +185,26 @@ export class EntityBadges extends TelemetryAction<IBadgeInput, unknown> {
   }
 
   async action({ input }: IServerActionPayload<IBadgeInput>) {
-    return input.entities.length ? entityBadges(input, await this.api.active()) : [];
+    if (!input.entities.length) return [];
+    const snapshot = await this.api.alertSnapshot();
+    return entityBadges(input, snapshot.alerts);
   }
 }
 
-export default defineServerSide({ services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView, EntityBadges] });
+const actions = defineServerSide({ services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView, EntityBadges] });
+
+// Site callbacks otherwise fall back to a public fetch. A private collector must never do that.
+const offline = {
+  async fetch(): Promise<Response> {
+    throw new CallerFetchError(424, 'COLLECTOR_NOT_CONFIGURED', 'The host has no collector connection.');
+  },
+};
+
+const workspace: IServerSide = {
+  services: actions.services,
+  fetch(request, env, ctx) {
+    return actions.fetch(request, env?.CALLER_OUTBOUND ? env : { ...env, CALLER_OUTBOUND: offline }, ctx);
+  },
+};
+
+export default workspace;
