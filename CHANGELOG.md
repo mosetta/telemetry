@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Add a dashboard cover and a high-contrast palette icon.
+
 ## 0.1.1
 
 - Keep private queries off the public network when the collector binding is missing. Alert rules and dashboards remain editable, and Workbench shows no stale badges or banners.

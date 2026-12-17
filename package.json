@@ -1,6 +1,6 @@
 {
   "name": "@mosetta/telemetry",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "type": "module",
   "description": "Project telemetry for Mosetta Workbench. Explore MQL, monitor site health, manage alerts and dashboards and inspect traces via MCP.",
@@ -15,6 +15,7 @@
   "files": [
     "src",
     "tiles",
+    "assets",
     "site-pages.json",
     "tsconfig.json",
     "server/src/query*.ts",
@@ -28,6 +29,8 @@
   ],
   "mosetta": {
     "title": "Telemetry",
+    "icon": "./assets/icon.svg",
+    "cover": "./assets/cover.svg",
     "permissions": [
       {
         "name": "@mosetta/telemetry.manage",

@@ -10,6 +10,13 @@ const pages = await read('public', 'site-pages.json');
 const client = await read('public', 'manifest.json');
 const server = await read('private', 'manifest.json');
 
+const descriptor = client.entities.find(({ reference }) => reference.type === 'distribution');
+for (const key of ['icon', 'cover']) {
+  assert.ok(descriptor?.[key], `Missing catalog ${key}`);
+  const shipped = await readFile(join(process.argv[2], 'public', palette, descriptor[key]));
+  assert.deepEqual(shipped, await readFile(new URL('../' + pkg.mosetta[key], import.meta.url)));
+}
+
 assert.equal(pages.palette, pkg.name);
 assert.equal(pages.version, pkg.version);
 assert.deepEqual(pages.entries.map(({ document }) => document.pattern).sort(),

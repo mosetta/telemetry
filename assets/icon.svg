@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>Telemetry</title>
+  <rect width="48" height="48" rx="12" fill="#c42757"/>
+  <path d="M7 25H15L21 10L28 38L34 21L37 25H41"
+    stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

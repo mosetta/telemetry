@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <title>Telemetry dashboard with a time series and event counts</title>
+  <defs>
+    <linearGradient id="telemetry" x2="1" y2="1">
+      <stop stop-color="#99154a"/>
+      <stop offset="1" stop-color="#ff847f"/>
+    </linearGradient>
+    <linearGradient id="area" x2="0" y2="1">
+      <stop stop-color="#fb7185" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fb7185" stop-opacity=".04"/>
+    </linearGradient>
+    <path id="trend" d="M92 250L140 214L173 226L211 164L248 198L275 185L316 204L347 162L372 146"/>
+  </defs>
+  <rect width="640" height="360" fill="url(#telemetry)"/>
+  <g fill="#fff">
+    <rect x="64" y="48" width="336" height="264" rx="14"/>
+    <rect x="420" y="48" width="156" height="172" rx="14"/>
+    <rect x="420" y="240" width="156" height="72" rx="14"/>
+  </g>
+  <g fill="none" stroke-linecap="round">
+    <path d="M97 82h76M449 82h48" stroke="#c42757" stroke-width="10"/>
+    <path d="M100 112h126" stroke="#191725" stroke-width="18"/>
+    <path d="M92 146H372M92 192H372M92 238H372M92 284H372" stroke="#f3e5ea" stroke-width="2"/>
+    <path d="M92 250L140 214L173 226L211 164L248 198L275 185L316 204L347 162L372 146V284H92Z" fill="url(#area)"/>
+    <use href="#trend" stroke="#c42757" stroke-linejoin="round" stroke-width="6"/>
+    <circle cx="372" cy="146" r="8" fill="#fff" stroke="#c42757" stroke-width="5"/>
+    <path d="M452 186v-30M498 186v-48M521 186v-30" stroke="#fecdd3" stroke-width="14"/>
+    <path d="M475 186v-56M544 186v-76" stroke="#e63c62" stroke-width="14"/>
+    <circle cx="454" cy="276" r="10" fill="#059669"/>
+    <path d="M484 276h62" stroke="#191725" stroke-width="12"/>
+  </g>
+</svg>
