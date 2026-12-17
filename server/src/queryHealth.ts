@@ -18,6 +18,7 @@ export const TELEMETRY_MQL_GUIDE = {
   stats: '| stats count, errors, traces, visitors, error_rate, p99(duration), uniq(visitor), count_if(status>=500) by route, time(5m)',
   compare: 'Use | compare prev, | compare 24h, or | compare 7d on an aggregate. Values in prev, delta, and deltaPct are keyed by metric.',
   funnel: '| funnel (event="view") -> (event="signup") by attrs.variant. Steps must occur in order for the same visitor. Use 2–6 steps.',
+  experiments: 'Every event of a visit with experiments carries attrs.experiments. Count real shows with event=exposure and attrs.branch; exclude QA visits with not has:experimentsPreview.',
   ordering: 'Use | sort errors desc to order aggregates and | limit 20 to bound event or aggregate rows.',
 } as const;
 

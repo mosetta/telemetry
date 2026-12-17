@@ -23,6 +23,18 @@ node tools/moveStore.mjs import "$PROJECT_ID" snapshot.json palette.sqlite
 
 The exporter reads only the selected project's rules and dashboards and creates a new, owner-only snapshot. Keep the snapshot private. Import checks the project and verifies every copied row inside a transaction. Identical rows are skipped, conflicting data rolls back the import, and the original registry is unchanged. Check the rules and dashboards after switching to the new database.
 
+## Experiments
+
+The host tags every event of a visit with the experiments its page runs. `attrs.experiments` holds the shown branches as JSON, and `experimentsPreview` is `true` for a QA visit that forces branches with `?__exp=`. Each time a page with experiments is shown (server render, revalidation, or the document of an in-place navigation) the host counts one `exposure` event per experiment, with `experiment` and `branch`. Browser events carry the tags of the page that started the app.
+
+QA visits are marked and left out of results, never dropped. Read one experiment in Explorer:
+
+```
+last=7d event=exposure and attrs.experiment="@mosetta/experiments:pricing_split" and not has:experimentsPreview | stats count, visitors by attrs.branch
+```
+
+Another palette reads the same table through the `mosetta.experiment-results` data extension point. Send `{ window, goal?, experiments: [{ reference, branches }] }` with a window of `24h`, `7d` or `14d` and receive exposures, daily visitors and, for a goal, the exposed visitors who fired that event later. The first two branches get a two-sided 95% comparison. A result is `no-data` without exposures and `low-sample` while any branch has fewer than 100 exposed visitors or 30 conversions; the table names no leader on a small sample. A visitor is the daily hash, so a conversion counts when it happens on the day of its exposure.
+
 ## Project MCP
 
 | Tool | Purpose |

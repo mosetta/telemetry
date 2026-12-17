@@ -30,6 +30,12 @@ for (const { document } of pages.entries) {
 }
 const actions = server.entities.find(({ id }) => id === palette + '/telemetryWorkspace/server').offers.actions;
 assert.deepEqual(actions.find(({ name }) => name === 'entityBadges').provides, ['mosetta.entity-badges']);
+const results = actions.find(({ name }) => name === 'experimentResults');
+assert.deepEqual(results.provides, ['mosetta.experiment-results']);
+assert.equal(results.readOnly, true);
+assert.deepEqual(results.capabilities, ['host.outbound']);
+assert.equal(results.input.additionalProperties, false);
+assert(!('projectId' in results.input.properties));
 assert.deepEqual(client.entities.filter(({ extendsSlot }) => extendsSlot).map(({ extendsSlot }) => extendsSlot.target).sort(),
   ['workbench.home.banners', 'workbench.sidebar.links']);
 const tools = actions.filter(({ mcp }) => mcp);

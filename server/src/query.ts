@@ -1,4 +1,24 @@
 export { TelemetryQueryError, TelemetryQueryLimitError } from './errors';
+export { EXPERIMENTS_ATTR, EXPERIMENTS_PREVIEW_ATTR } from './experiments';
+export {
+  EXPERIMENT_RESULTS_POINT,
+  EXPERIMENT_RESULT_WINDOWS,
+  MIN_CONVERSIONS,
+  MIN_EXPOSED_VISITORS,
+  compareBranches,
+  experimentResultsQueries,
+  foldExperimentResults,
+} from './queryExperiments';
+export type {
+  IExperimentBranchResult,
+  IExperimentComparison,
+  IExperimentResult,
+  IExperimentResults,
+  IExperimentResultsQuery,
+  IExperimentTarget,
+  TExperimentStatus,
+  TExperimentWindow,
+} from './queryExperiments';
 export { TelemetryQueryEngine } from './queryEngine';
 export type { ITelemetryMqlReader } from './queryEngine';
 export { QUERY_MAX_BATCH_SIZE } from './queryMqlTypes';

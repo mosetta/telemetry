@@ -53,6 +53,14 @@ it('completes project events and attributes from the host schema', () => {
   const pipeSuggestions = autocomplete.suggest('event=checkout.started | p95(t', catalog);
   expect(pipeSuggestions.some((s) => s.label === 'p95(total) by route')).toBe(true);
 
+  // Experiments: the host exposure event, its branch and the visit tags are all completable.
+  expect(autocomplete.suggest('event=exposure attrs.bra', catalog).map((s) => s.label)).toContain('attrs.branch=');
+  expect(autocomplete.suggest('last=7d attrs.exp', catalog).map((s) => s.label)).toEqual([
+    'attrs.experiment=', 'attrs.experiments=', 'attrs.experimentsPreview=',
+  ]);
+  expect(autocomplete.suggest('last=7d event=exposure | ', catalog).map((s) => s.label)).toContain('count, visitors by attrs.branch');
+  expect(HOST_TELEMETRY_EVENTS.find((event) => event.name === 'exposure')?.fields).toHaveProperty('experimentsPreview');
+
   // Mid-token detection drives Enter-to-accept vs Enter-to-run
   expect(QueryAutocompleteEngine.isMidToken('ev')).toBe(true);
   expect(QueryAutocompleteEngine.isMidToken('event=')).toBe(true);

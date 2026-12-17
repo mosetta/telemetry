@@ -46,6 +46,8 @@ export const SYSTEM_FIELDS: readonly ISystemFieldSpec[] = [
   { key: 'status', suffix: '=', hint: 'HTTP status code' },
   { key: 'trace', suffix: '=', hint: 'trace id' },
   { key: 'visitor', suffix: '=', hint: 'daily visitor hash' },
+  { key: 'attrs.experiments', suffix: '=', hint: 'active experiment branches of the page as JSON' },
+  { key: 'attrs.experimentsPreview', suffix: '=', hint: 'true for a QA visit that forces branches', values: ['true'] },
 ];
 
 export const SYSTEM_GROUP_FIELDS: readonly ISystemGroupFieldSpec[] = [
@@ -56,6 +58,7 @@ export const SYSTEM_GROUP_FIELDS: readonly ISystemGroupFieldSpec[] = [
   { key: 'tileVersion', hint: 'tile palette version' },
   { key: 'errorFingerprint', hint: 'grouped error fingerprint' },
   { key: 'stage', hint: 'pipeline stage' },
+  { key: 'attrs.branch', hint: 'experiment branch of an exposure' },
   { key: 'level', hint: 'log level' },
   { key: 'status', hint: 'HTTP status' },
   { key: 'time(1m)', hint: '1-minute buckets' },
@@ -75,6 +78,7 @@ export const DEFAULT_PIPE_TEMPLATES: readonly IPipeTemplateSpec[] = [
   { label: 'count_if(status>=500) by route', expression: 'count_if(status>=500) by route', hint: 'count failed HTTP requests' },
   { label: 'compare prev', expression: 'compare prev', hint: 'compare with the preceding period' },
   { label: 'funnel', expression: 'funnel (event="request.end") -> (event="checkout.completed")', hint: 'conversion across an ordered sequence of events' },
+  { label: 'count, visitors by attrs.branch', expression: 'count, visitors by attrs.branch', hint: 'experiment exposures and visitors per branch' },
 ];
 
 export const RELATIVE_TIME_VALUES: readonly string[] = ['-30m', '-1h', '-6h', '-24h', '-7d', '-30d'];

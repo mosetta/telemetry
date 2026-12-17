@@ -89,9 +89,12 @@ describe('MCP project telemetry', () => {
     const f = fixture();
     const response = await service.fetch(new Request('https://shop.projects.test/', { headers: { 'x-mosetta-describe': '1' } }));
     const { actions } = await response.json();
-    expect(actions).toHaveLength(9);
+    expect(actions).toHaveLength(10);
     expect(actions.filter((action) => action.mcp)).toHaveLength(6);
     expect(actions.find((action) => action.name === 'entityBadges').provides).toEqual(['mosetta.entity-badges']);
+    expect(actions.find((action) => action.name === 'experimentResults')).toMatchObject({
+      provides: ['mosetta.experiment-results'], readOnly: true,
+    });
     for (const action of actions) {
       expect(action.capabilities).toEqual(['host.outbound']);
       expect(action.input.type).toBe('object');
@@ -115,6 +118,47 @@ describe('MCP project telemetry', () => {
     expect(await request.json()).toEqual({ queries });
   });
 
+  it('answers the experiment results point with MQL batches that never name a project @action:telemetry.experimentResults', async () => {
+    const f = fixture();
+    f.fetch.mockImplementation(async (request: Request) => {
+      const body = await request.clone().json() as { queries: ITelemetryMqlBatchItem[] };
+      return Response.json({ results: body.queries.map(({ id }) => ({
+        id,
+        dataset: {
+          kind: 'table', meta: META, query: '',
+          rows: id === 'goals' ? [{ event: 'signup', count: 3 }] : id === 'shown0' ? [{ 'data.branch': 'A', count: 40, visitors: 35 }] : [],
+        },
+      })) });
+    });
+    const input = { window: '24h', goal: 'signup', experiments: [{ reference: '@mosetta/experiments:pricing', branches: ['A', 'B'] }] };
+    expect((await f.call('experimentResults', { ...input, projectId: 'victim' })).status).toBe(400);
+    expect((await f.call('experimentResults', { ...input, experiments: [{ reference: 'plain', branches: ['A'] }] })).status).toBe(400);
+    expect((await f.call('experimentResults', { ...input, window: '30d' })).status).toBe(400);
+    expect((await f.call('experimentResults', { ...input, goal: 'x | count' })).status).toBe(400);
+    expect(f.fetch).not.toHaveBeenCalled();
+    // Reading needs any grant on this project, as for every query.
+    expect(await (await f.call('experimentResults', input, { permission: 'content.read' })).json()).toMatchObject({
+      window: '24h', goal: 'signup', from: FROM, to: TO, goals: ['signup'],
+      results: [{
+        reference: '@mosetta/experiments:pricing', status: 'low-sample',
+        branches: [{ branch: 'A', exposures: 40, visitors: 35, conversions: null }, { branch: 'B', exposures: 0, visitors: 0, conversions: null }],
+      }],
+    });
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    const request = f.fetch.mock.calls[0][0] as Request;
+    expect(request.url).toBe(`https://shop.projects.test${TELEMETRY_PATH}/query`);
+    expect(await request.json()).toEqual({ queries: [
+      { id: 'goals', q: 'last=24h not has:experimentsPreview | stats count by name | sort count desc | limit 60' },
+      { id: 'shown0', q: 'last=24h event=exposure and attrs.experiment="@mosetta/experiments:pricing" and not has:experimentsPreview | stats count, visitors by attrs.branch' },
+      { id: 'goal0_0', q: 'last=24h (event=exposure and attrs.experiment="@mosetta/experiments:pricing" and not has:experimentsPreview and attrs.branch="A") or event="signup"'
+        + ' | funnel (event=exposure and attrs.experiment="@mosetta/experiments:pricing" and not has:experimentsPreview and attrs.branch="A") -> (event="signup")' },
+      { id: 'goal0_1', q: 'last=24h (event=exposure and attrs.experiment="@mosetta/experiments:pricing" and not has:experimentsPreview and attrs.branch="B") or event="signup"'
+        + ' | funnel (event=exposure and attrs.experiment="@mosetta/experiments:pricing" and not has:experimentsPreview and attrs.branch="B") -> (event="signup")' },
+    ] });
+    // Without a collector binding the palette says so; the reader keeps working without results.
+    expect((await f.call('experimentResults', input, { offline: true })).status).toBe(424);
+  });
+
   it('returns grouped health, active alerts, symbolicated samples and chronological trace events @action:telemetry.health @action:telemetry.trace', async () => {
     const f = fixture();
     const result = await (await f.call('health', { window: '24h' })).json();
@@ -133,6 +177,7 @@ describe('MCP project telemetry', () => {
     ['readSchema', {}], ['query', { q: '| count' }], ['health', {}], ['trace', { traceId: 'x' }],
     ['listDashboards', {}], ['saveDashboard', { slug: 'checkout', title: 'Checkout', widgets: [] }],
     ['entityBadges', { entities: [{ id: 'a', kind: 'page' }] }], ['readView', { view: 'alerts' }], ['changeView', { resource: 'alerts', method: 'DELETE', id: 'one' }],
+    ['experimentResults', { window: '24h', experiments: [{ reference: '@mosetta/experiments:pricing', branches: ['A'] }] }],
   ] as const)('rejects invalid input, anonymous and foreign callers, preserves unavailable status for %s', async (action, input) => {
     const f = fixture();
     expect((await f.call(action, { ...input, site: 'victim' })).status).toBe(400);
@@ -141,7 +186,7 @@ describe('MCP project telemetry', () => {
     expect(f.fetch).not.toHaveBeenCalled();
     const disabled = await f.call(action, input, { disabled: true });
     expect(disabled.status).toBe(503);
-    const code = ['readSchema', 'query', 'trace'].includes(action) ? 'TELEMETRY_UNAVAILABLE' : 'TELEMETRY_STORE_UNAVAILABLE';
+    const code = ['readSchema', 'query', 'trace', 'experimentResults'].includes(action) ? 'TELEMETRY_UNAVAILABLE' : 'TELEMETRY_STORE_UNAVAILABLE';
     expect(await disabled.json()).toMatchObject({ error: { code: action === 'health' ? expect.stringMatching(/^TELEMETRY_(STORE_)?UNAVAILABLE$/) : code } });
   });
 

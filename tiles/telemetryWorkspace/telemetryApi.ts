@@ -1,6 +1,10 @@
 import { CallerFetchError, type ISiteOfCall } from '@mosetta/server-action/core';
-import { telemetryHealthQueries, telemetryHealthSamples, quoteTelemetryValue } from '../../server/src/query';
-import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '../../server/src/query';
+import {
+  experimentResultsQueries, foldExperimentResults, quoteTelemetryValue, telemetryHealthQueries, telemetryHealthSamples,
+} from '../../server/src/query';
+import type {
+  IExperimentResults, IExperimentResultsQuery, ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset,
+} from '../../server/src/query';
 import type { IActiveTelemetryAlert } from '../../server/src/management';
 import { TelemetryRequestError } from '../../src/errors';
 import { TelemetryManagement } from '../../src/store/telemetryManagement';
@@ -83,6 +87,12 @@ export class TelemetryApi {
       window, summary: resultDataset(health, 'summary'), pages: resultDataset(health, 'groups'),
       tiles: resultDataset(health, 'tiles'), topErrors, errorSamples, alerts: active,
     };
+  }
+
+  /** Batches of queries run in parallel; one table comes back whatever their number. */
+  experimentResults(query: IExperimentResultsQuery): Promise<IExperimentResults> {
+    return Promise.all(experimentResultsQueries(query).map((queries) => this.batch(queries)))
+      .then((batches) => foldExperimentResults(query, batches));
   }
 
   async trace(traceId: string): Promise<unknown> {

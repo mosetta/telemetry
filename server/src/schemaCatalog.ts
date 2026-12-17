@@ -157,6 +157,18 @@ const hostLazyLoaded = TelemetrySchemaValidator.defineEvent({
   fields: {},
 });
 
+const hostExposure = TelemetrySchemaValidator.defineEvent({
+  name: 'exposure',
+  stage: 'route',
+  description: 'A visitor was shown a page that runs this experiment. One event per experiment. QA links are marked and excluded from results.',
+  fields: {
+    experiment: { type: 'string', description: 'Qualified experiment reference.' },
+    branch: { type: 'string', description: 'Branch the visitor was shown.' },
+    experiments: { type: 'string', description: 'All active branches of the page as JSON. Every event of the visit carries it.' },
+    experimentsPreview: { type: 'boolean', description: 'True for a QA visit that forces branches with ?__exp=.' },
+  },
+});
+
 /** Built-in platform host events emitted automatically for every Mosetta site. */
 export const HOST_TELEMETRY_EVENT_TOKENS = TelemetrySchemaValidator.defineEvents([
   hostRequestStart,
@@ -176,6 +188,7 @@ export const HOST_TELEMETRY_EVENT_TOKENS = TelemetrySchemaValidator.defineEvents
   hostClientHydrated,
   hostClientError,
   hostLazyLoaded,
+  hostExposure,
 ]);
 
 export const HOST_TELEMETRY_EVENTS: readonly ITelemetryEventSchema[] = HOST_TELEMETRY_EVENT_TOKENS.map((t) => t.schema);

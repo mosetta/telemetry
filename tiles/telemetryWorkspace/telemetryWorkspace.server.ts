@@ -7,10 +7,13 @@ import { entityBadges, type IBadgeInput } from './entityBadges';
 import { TELEMETRY_TOKEN, DATABASE_TOKEN, type IDatabase, defineServerSide, DiInject, DiServerAction, ServerAction, SITE_TOKEN } from '@mosetta/server-action/server';
 import type { ICreateSchema, IServerActionAccess, IServerActionPayload } from '@mosetta/server-action/server';
 import { TELEMETRY_MANAGE_PERMISSION, type ITelemetryDashboard } from '../../server/src/management';
-import { QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH } from '../../server/src/query';
+import {
+  EXPERIMENT_RESULTS_POINT, EXPERIMENT_RESULT_WINDOWS, QUERY_MAX_BATCH_SIZE, QUERY_MAX_LENGTH,
+} from '../../server/src/query';
+import type { IExperimentResults, IExperimentResultsQuery } from '../../server/src/query';
 import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 import { TelemetryApi } from './telemetryApi';
-import { badgesToken, changeToken, healthToken, listToken, queryToken, saveToken, schemaToken, traceToken, viewsToken } from './telemetryCommon';
+import { badgesToken, changeToken, healthToken, listToken, queryToken, resultsToken, saveToken, schemaToken, traceToken, viewsToken } from './telemetryCommon';
 import type { IChangeInput, IHealthInput, IQueryInput, ITraceInput, IViewsInput, TQueryResult, TSaveDashboard } from './telemetryCommon';
 
 const capabilities = ['host.outbound'] as const;
@@ -168,6 +171,29 @@ export class ChangeView extends TelemetryAction<IChangeInput, unknown> {
   action({ input }: IServerActionPayload<IChangeInput>) { return this.api.management.change(input); }
 }
 
+/** @action-case telemetry.experimentResults [auth,validation,happy,error] — Count exposures and conversions per experiment branch */
+@DiServerAction(resultsToken, {
+  capabilities, readOnly: true, description: 'Exposures and conversions per experiment branch, read with MQL.',
+  provides: EXPERIMENT_RESULTS_POINT,
+})
+export class ExperimentResults extends TelemetryAction<IExperimentResultsQuery, IExperimentResults> {
+  constructor(@DiInject(SITE_TOKEN) site: ISiteOfCall, @DiInject(DATABASE_TOKEN) db: IDatabase) { super(site, db); }
+
+  createSchema({ builder: z }: ICreateSchema) {
+    const word = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+    return z.object({
+      window: z.enum(EXPERIMENT_RESULT_WINDOWS),
+      goal: z.string().regex(word).max(96).optional(),
+      experiments: z.array(z.object({
+        reference: z.string().regex(/^@[^\s:,=]+:[^\s:,=]+$/).max(160),
+        branches: z.array(z.string().regex(word).max(64)).min(1).max(3),
+      }).strict()).min(1).max(12),
+    }).strict();
+  }
+
+  action({ input }: IServerActionPayload<IExperimentResultsQuery>) { return this.api.experimentResults(input); }
+}
+
 /** @action-case telemetry.badges [auth,validation,happy,error] — Match a complete Workbench screen to active alerts */
 @DiServerAction(badgesToken, {
   capabilities, readOnly: true, description: 'Active alerts for pages, blocks and palettes.', provides: 'mosetta.entity-badges',
@@ -191,7 +217,9 @@ export class EntityBadges extends TelemetryAction<IBadgeInput, unknown> {
   }
 }
 
-const actions = defineServerSide({ services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView, EntityBadges] });
+const actions = defineServerSide({
+  services: [ReadSchema, Query, SiteHealth, LookupTrace, ListDashboards, SaveDashboard, ReadView, ChangeView, EntityBadges, ExperimentResults],
+});
 
 // Site callbacks otherwise fall back to a public fetch. A private collector must never do that.
 const offline = {

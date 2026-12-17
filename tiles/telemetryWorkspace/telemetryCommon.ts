@@ -1,6 +1,8 @@
 import type { IBadgeInput } from './entityBadges';
 import { ServerActionToken } from '@mosetta/server-action/core';
-import type { ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset } from '../../server/src/query';
+import type {
+  IExperimentResults, IExperimentResultsQuery, ITelemetryMqlBatchItem, ITelemetryMqlBatchResult, TTelemetryDataset,
+} from '../../server/src/query';
 import type { ITelemetryDashboard, ITelemetryDashboardDefinition } from '../../server/src/management';
 import type { IProjectTelemetryCatalog } from '../../server/src/schema';
 
@@ -37,3 +39,4 @@ export const saveToken = new ServerActionToken<TSaveDashboard, ITelemetryDashboa
 export const viewsToken = new ServerActionToken<IViewsInput, unknown>({ serverModuleName, actionName: 'readView' });
 export const changeToken = new ServerActionToken<IChangeInput, unknown>({ serverModuleName, actionName: 'changeView' });
 export const badgesToken = new ServerActionToken<IBadgeInput, unknown>({ serverModuleName, actionName: 'entityBadges' });
+export const resultsToken = new ServerActionToken<IExperimentResultsQuery, IExperimentResults>({ serverModuleName, actionName: 'experimentResults' });

@@ -1,6 +1,7 @@
 import { Errors } from '@mosetta/core';
 import type { ITelemetryEventSchema } from '@mosetta/telemetry-core';
 import { TelemetryStorageError } from './errors';
+import { visitTagsOf } from './experiments';
 import { TelemetrySchemaValidator } from '@mosetta/telemetry-core';
 import type {
   ITelemetryBatchResult,
@@ -99,7 +100,8 @@ export class TelemetryIngestBuffer {
     const schema = this.projectSchemas.get(ev.projectId)?.byName.get(ev.name);
     if (!schema) return ev;
     const validated = TelemetrySchemaValidator.validateEventAttrs(schema, ev.attrs);
-    return { ...ev, attrs: validated.attrs };
+    // The host tags a visit with its experiments; a palette does not declare them, so they stay.
+    return { ...ev, attrs: { ...visitTagsOf(ev.attrs), ...validated.attrs } };
   }
 
   enqueue(events: readonly ITelemetryEvent[]): ITelemetryBatchResult {
