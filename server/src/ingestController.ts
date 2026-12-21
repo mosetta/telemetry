@@ -7,24 +7,20 @@ import { TelemetryIngestMqlQuery } from './ingestMqlQuery';
 import { filterSymbolicatedRecords, TelemetrySymbolicationWorker } from './ingestSymbolicator';
 import { TelemetryTailStream } from './ingestTail';
 import { TelemetryIngestParser } from './ingestValidation';
-import { TelemetrySanitizer } from './sanitize';
+import { normalizeServerBatch } from './ingestBatch';
 import type { ITelemetryEventSchema } from '@mosetta/telemetry-core';
 import { TelemetrySchemaValidator } from '@mosetta/telemetry-core';
-import type {
-  ITelemetryBatchRequest,
-  ITelemetryEvent,
-  ITelemetryStore,
-  TTelemetryListener,
-} from './types';
+import type { ITelemetryStore, TTelemetryListener } from './types';
 
 export type { ITelemetryIngestStats } from './ingestBuffer';
 
-const MAX_SERVER_BODY_BYTES = 512 * 1024;
 const MAX_SCHEMA_BODY_BYTES = 256 * 1024;
-const MAX_SERVER_EVENTS_PER_BATCH = 2000;
 
 export interface ITelemetryIngestOptions {
   readonly store: ITelemetryStore;
+  /** Override only the stateless step, after authentication and before the shared queue. */
+  readonly normalizeBatch?: typeof normalizeServerBatch;
+  readonly checkReady?: () => Promise<void>;
   /** Server-side credential for ingestion and collector operations. */
   readonly secret: string;
   /** Flush interval in milliseconds (default 1500). Set 0 to disable background timer. */
@@ -51,12 +47,18 @@ export class TelemetryIngestController {
 
   private readonly auth: TelemetryIngestAuth;
 
+  private readonly normalizeBatch: typeof normalizeServerBatch;
+
+  private readonly checkReady?: () => Promise<void>;
+
   private readonly buffer: TelemetryIngestBuffer;
 
   private readonly symbolicator: TelemetrySymbolicationWorker | null;
 
   constructor(options: ITelemetryIngestOptions) {
     this.store = options.store;
+    this.normalizeBatch = options.normalizeBatch ?? normalizeServerBatch;
+    this.checkReady = options.checkReady;
     this.auth = new TelemetryIngestAuth(options.secret);
     this.buffer = new TelemetryIngestBuffer({
       store: options.store,
@@ -122,7 +124,12 @@ export class TelemetryIngestController {
 
   private async handleGetRoute(request: Request, url: URL): Promise<Response> {
     if (url.pathname === '/v1/health' || url.pathname === '/health') {
-      return TelemetryIngestParser.jsonResponse(200, { ok: true, ...this.stats });
+      try {
+        await this.checkReady?.();
+        return TelemetryIngestParser.jsonResponse(200, { ok: true, ...this.stats });
+      } catch {
+        return TelemetryIngestParser.jsonResponse(503, { ok: false, ...this.stats });
+      }
     }
     switch (url.pathname) {
       case '/v1/query':
@@ -178,24 +185,11 @@ export class TelemetryIngestController {
     if (!this.auth.isServerAuthorized(request)) {
       return TelemetryIngestParser.jsonResponse(401, { error: 'UNAUTHORIZED' });
     }
-    let parsed: { readonly events?: unknown };
-    try {
-      parsed = await TelemetryIngestParser.readJsonBody(request, MAX_SERVER_BODY_BYTES);
-    } catch (err) {
-      return TelemetryIngestParser.errorResponse(Errors.toError(err));
-    }
-    if (!Array.isArray(parsed?.events) || !parsed.events.length || parsed.events.length > MAX_SERVER_EVENTS_PER_BATCH) {
-      return TelemetryIngestParser.jsonResponse(400, { error: 'INVALID_BATCH' });
-    }
-    const now = Date.now();
-    const normalized: ITelemetryEvent[] = [];
-    for (const item of parsed.events) {
-      if (!item || typeof item !== 'object') return TelemetryIngestParser.jsonResponse(400, { error: 'INVALID_EVENT' });
-      const ev = TelemetrySanitizer.normalizeEvent(item as ITelemetryBatchRequest['events'][number], {}, now);
-      if (!ev?.projectId) return TelemetryIngestParser.jsonResponse(400, { error: 'INVALID_EVENT' });
-      normalized.push(this.buffer.applyProjectSchema(ev));
-    }
-    return TelemetryIngestParser.jsonResponse(202, this.buffer.enqueue(normalized));
+    const normalized = await this.normalizeBatch(request);
+    if (normalized instanceof Response) return normalized;
+    return TelemetryIngestParser.jsonResponse(202, this.buffer.enqueue(
+      normalized.map(event => this.buffer.applyProjectSchema(event)),
+    ));
   }
 
   private async handleSymbolicatedWrite(request: Request): Promise<Response> {

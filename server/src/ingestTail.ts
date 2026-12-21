@@ -44,27 +44,6 @@ export class TelemetryTailStream {
 
     const stream = new ReadableStream<Uint8Array>({
       start: (controller) => {
-        controller.enqueue(encoder.encode(': connected\n\n'));
-        unsubscribe = options.subscribe(projectId, (events) => {
-          const matched = filterAst
-            ? events.filter((ev) => TelemetryQueryEvaluator.evaluateFilter(filterAst, ev))
-            : events;
-          if (matched.length === 0) return;
-          try {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(matched)}\n\n`));
-          } catch {
-            // safe: stream controller closed by client; unsubscribe and stop heartbeat
-            cleanup();
-          }
-        });
-        heartbeat = setInterval(() => {
-          try {
-            controller.enqueue(encoder.encode(': ping\n\n'));
-          } catch {
-            // safe: stream controller closed; stop heartbeat
-            cleanup();
-          }
-        }, 15_000);
         const end = (): void => {
           cleanup();
           try {
@@ -73,13 +52,32 @@ export class TelemetryTailStream {
             // safe: stream controller already closed
           }
         };
+        const send = (frame: string): void => {
+          // A slow observer must not retain an unbounded copy of the event stream
+          // in the site's HTTP process. Reconnect once the queued frames drain.
+          if ((controller.desiredSize ?? 0) <= 0) return end();
+          try {
+            controller.enqueue(encoder.encode(frame));
+          } catch {
+            // safe: the reader disconnected before this notification.
+            cleanup();
+          }
+        };
+        send(': connected\n\n');
+        unsubscribe = options.subscribe(projectId, (events) => {
+          const matched = filterAst
+            ? events.filter((ev) => TelemetryQueryEvaluator.evaluateFilter(filterAst, ev))
+            : events;
+          if (matched.length) send(`data: ${JSON.stringify(matched)}\n\n`);
+        });
+        heartbeat = setInterval(() => send(': ping\n\n'), 15_000);
         if (options.signal.aborted) end();
         else options.signal.addEventListener('abort', end, { once: true });
       },
       cancel: () => {
         cleanup();
       },
-    });
+    }, new ByteLengthQueuingStrategy({ highWaterMark: 1024 * 1024 }));
 
     return new Response(stream, {
       status: 200,

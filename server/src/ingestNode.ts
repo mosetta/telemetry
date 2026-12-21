@@ -29,10 +29,13 @@ const MAX_NODE_BODY_BYTES = 600 * 1024;
 async function readIncomingBody(req: http.IncomingMessage, maxBytes: number): Promise<Uint8Array> {
   const chunks: Buffer[] = [];
   let total = 0;
-  for await (const chunk of req) {
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
     total += buf.length;
-    if (total > maxBytes) throw TelemetryIngestError.payloadTooLarge();
+    if (total > maxBytes) {
+      req.resume();
+      throw TelemetryIngestError.payloadTooLarge();
+    }
     chunks.push(buf);
   }
   return Buffer.concat(chunks);
@@ -67,13 +70,14 @@ function envPositiveInt(value: string | undefined, fallback: number): number {
   return Number(value ?? String(fallback)) || fallback;
 }
 
-function createStoreFromEnv(env: Record<string, string | undefined>): ITelemetryStore {
+function createStoreFromEnv(env: Record<string, string | undefined>, asyncInsert: boolean): ITelemetryStore {
   const chUrl = env.CLICKHOUSE_URL?.trim();
   if (!chUrl) {
     return new MemoryTelemetryStore(envPositiveInt(env.TELEMETRY_MEMORY_MAX, 50_000));
   }
   return new ClickHouseTelemetryStore({
     url: chUrl,
+    asyncInsert,
     database: env.CLICKHOUSE_DATABASE?.trim() || 'default',
     username: env.CLICKHOUSE_USER?.trim() || undefined,
     password: env.CLICKHOUSE_PASSWORD?.trim() || undefined,
@@ -95,13 +99,18 @@ export class TelemetryNodeIngestServer {
       void TelemetryNodeIngestServer.handleRequest(req, res, { service, port, stop: stop.signal });
     });
 
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(port, host, () => {
-        server.off('error', reject);
-        resolve();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, host, () => {
+          server.off('error', reject);
+          resolve();
+        });
       });
-    });
+    } catch (error) {
+      await service.close();
+      throw error;
+    }
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
@@ -160,17 +169,26 @@ export class TelemetryNodeIngestServer {
     }
   }
 
-  static async bootFromEnv(env: Record<string, string | undefined> = process.env): Promise<INodeIngestServer> {
+  /** The caller owns shutdown. Libraries must not exit their host or install process handlers. */
+  static async startFromEnv(
+    env: Record<string, string | undefined>,
+    overrides: Pick<TNodeIngestServerOptions, 'host' | 'port' | 'normalizeBatch'> & { asyncInsert?: boolean; deferMigration?: boolean } = {},
+  ): Promise<INodeIngestServer> {
     const secret = env.TELEMETRY_INGEST_SECRET?.trim() ?? '';
     if (!secret) throw TelemetryIngestError.missingSecret();
 
-    const store = createStoreFromEnv(env);
-    if (store instanceof ClickHouseTelemetryStore) await store.migrate();
-    const instance = await TelemetryNodeIngestServer.start({
+    const store = createStoreFromEnv(env, overrides.asyncInsert ?? true);
+    // Embedded collectors must not block site startup if the analytics server is offline.
+    // Every store operation also awaits this idempotent migration.
+    const checkReady = store instanceof ClickHouseTelemetryStore ? () => store.migrate() : undefined;
+    if (!overrides.deferMigration) await checkReady?.();
+    return TelemetryNodeIngestServer.start({
       store,
       secret,
-      host: env.TELEMETRY_INGEST_HOST?.trim() || '0.0.0.0',
-      port: envPositiveInt(env.TELEMETRY_INGEST_PORT ?? env.PORT, 9100),
+      host: overrides.host ?? (env.TELEMETRY_INGEST_HOST?.trim() || '0.0.0.0'),
+      port: overrides.port ?? envPositiveInt(env.TELEMETRY_INGEST_PORT ?? env.PORT, 9100),
+      normalizeBatch: overrides.normalizeBatch,
+      checkReady,
       flushIntervalMs: envPositiveInt(env.TELEMETRY_FLUSH_INTERVAL_MS, 1500),
       flushBatchSize: envPositiveInt(env.TELEMETRY_FLUSH_BATCH_SIZE, 500),
       maxBufferSize: envPositiveInt(env.TELEMETRY_MAX_BUFFER_SIZE, 20_000),
@@ -179,7 +197,10 @@ export class TelemetryNodeIngestServer {
       symbolicateIntervalMs: envPositiveInt(env.SYMBOLICATE_INTERVAL_MS, 60_000),
       symbolicateBatchThreshold: envPositiveInt(env.SYMBOLICATE_BATCH_THRESHOLD, 20),
     });
+  }
 
+  static async bootFromEnv(env: Record<string, string | undefined> = process.env): Promise<INodeIngestServer> {
+    const instance = await TelemetryNodeIngestServer.startFromEnv(env);
     const shutdown = (): void => {
       void instance.close().then(() => process.exit(0), (error: unknown) => {
         console.error('[mosetta telemetry-ingest] shutdown failed', error);

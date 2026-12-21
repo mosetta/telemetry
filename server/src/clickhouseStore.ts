@@ -60,7 +60,7 @@ export class ClickHouseTelemetryStore implements ITelemetryStore {
 
   private readonly gzip: boolean;
 
-  private migrated = false;
+  private migration?: Promise<void>;
 
   readonly mqlRetention: ITelemetryRetention;
 
@@ -77,8 +77,15 @@ export class ClickHouseTelemetryStore implements ITelemetryStore {
   }
 
   /** Apply idempotent schema migrations (database + MergeTree + Bloom indexes + Rollup MV). */
-  async migrate(): Promise<void> {
-    if (this.migrated) return;
+  migrate(): Promise<void> {
+    // A health probe, a read and a flush can all arrive together on embedded startup.
+    return this.migration ??= this.applyMigrations().catch(error => {
+      this.migration = undefined;
+      throw error;
+    });
+  }
+
+  private async applyMigrations(): Promise<void> {
     if (this.database !== 'default' && /^[a-zA-Z0-9_]+$/.test(this.database)) {
       await this.client.execText({
         sql: `CREATE DATABASE IF NOT EXISTS ${this.database}`,
@@ -92,7 +99,6 @@ export class ClickHouseTelemetryStore implements ITelemetryStore {
     for (const ddl of statements) {
       await this.client.execText({ sql: ddl });
     }
-    this.migrated = true;
   }
 
   async writeBatch(events: readonly ITelemetryEvent[]): Promise<void> {

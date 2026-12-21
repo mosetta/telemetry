@@ -7,6 +7,9 @@ COPY bin ./bin
 COPY src ./src
 RUN pnpm run build
 
+FROM scratch AS collector
+COPY --from=build /app/dist/collector.mjs /collector.mjs
+
 FROM node:24-alpine
 WORKDIR /app
 COPY --from=build /app/dist/ingest.mjs ./ingest.mjs

@@ -8,7 +8,8 @@
   "packageManager": "pnpm@9.15.9",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "esbuild bin/telemetry-ingest.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/ingest.mjs",
+    "build": "esbuild bin/telemetry-ingest.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/ingest.mjs && pnpm run build:collector",
+    "build:collector": "esbuild bin/batch.mjs --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/batch.worker && esbuild bin/collector.mjs --bundle --platform=node --format=esm --target=node22 --loader:.worker=text --outfile=dist/collector.mjs",
     "start": "node dist/ingest.mjs",
     "check": "tsc --noEmit && pnpm run build",
     "test": "pnpm run check && vitest run"
