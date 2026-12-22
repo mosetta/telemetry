@@ -10,6 +10,37 @@ The MIT-licensed `@mosetta/telemetry` palette adds Health, Query Explorer, Alert
 
 The Workbench navigation link uses `workbench.sidebar.links`. Home displays critical alerts through `workbench.home.banners`. The `mosetta.entity-badges` provider matches active alerts to a batch of pages, Canvas blocks or palette versions. The site owner can disable each extension in Tile palettes.
 
+## Investigate a slow page list
+
+In **Query Explorer**, choose **listPages phase latency** to compare the count, median, p95 and maximum time for each recorded phase. Check the count and maximum before interpreting percentiles from a small sample. You can run the same query through `telemetry_query`.
+
+```
+stage=action and event=workbench.action.phase and attrs.actionName="listPages" | stats count, p50(duration), p95(duration), max(duration) by attrs.phase | sort p95_duration desc
+```
+
+Choose **listPages requests** and select **Timings** in a row, or open **Trace timings** and paste the response's `x-mosetta-trace-id`. Explorer reads up to 200 events from the last 14 days in the current project. The original query stays open. This view also accepts IDs for instrumented public requests and server actions.
+
+Bars show measured intervals. Start times are relative to the beginning of the trace. An unpositioned phase has a duration only. An event marked **elapsed** measures time since the trace started, so use `runner.render` for the render phase itself. SQL labels such as `read.sql.*` appear when the host emits them. They measure calls at the application boundary. Phases can overlap or include other phases. Use the request or Workbench action row for the total.
+
+## Measure a server action in your own palette
+
+Inject `@DiInject(TELEMETRY_TOKEN) private readonly telemetry: ITelemetry` from `@mosetta/server-action/server` in your server action constructor. Wrap the operation you want to measure. For example, this method times one query including queueing and transport.
+
+```ts
+private async readCatalog() {
+  const started = Date.now();
+  try {
+    return await this.db.prepare('SELECT id, name FROM products ORDER BY id LIMIT 20').all();
+  } finally {
+    this.telemetry.event('action.phase', { phase: 'catalog.read' }, {
+      durationMs: Math.max(0, Date.now() - started),
+    });
+  }
+}
+```
+
+Choose **Application checkpoints** in Explorer. Trace timings labels this measurement `app.catalog.read`. Use stable labels for operations. Keep SQL, parameters, customer identifiers and exception messages out of events. The host supplies the project and trace ID. An interval can include time spent waiting on another operation. Do not add overlapping durations. A browser may reuse a trace ID for several operations.
+
 ## Alerts and dashboards
 
 The palette initializes its own database through `DATABASE_TOKEN`. Rules and dashboards stay with the project across palette releases. The project-wide `@mosetta/telemetry.manage` or `content.edit` permission allows changes. Muting a rule affects the entire project. Alert evaluation batches up to twelve enabled rules in one MQL request.

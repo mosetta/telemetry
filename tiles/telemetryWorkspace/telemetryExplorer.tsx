@@ -22,11 +22,15 @@ import {
 } from './telemetryWorkspaceModel';
 import { TelemetryWindow } from './telemetryWindow';
 import { useMqlBatch } from './useMqlBatch';
+import { TraceTimings } from './traceTimings';
 
 const QUERY_PRESETS = [
   { label: 'Traffic', query: '| stats count, errors by time(5m)' },
   { label: 'Page health', query: '| stats count, errors, error_rate by route | sort errors desc | compare prev' },
   { label: 'ServerActions latency', query: 'stage=action | stats p95(duration), p99(duration) by event' },
+  { label: 'Application checkpoints', query: 'stage=action and event=action.phase | stats count, p50(duration), p95(duration), max(duration) by attrs.phase | sort p95_duration desc' },
+  { label: 'listPages phase latency', query: 'stage=action and event=workbench.action.phase and attrs.actionName="listPages" | stats count, p50(duration), p95(duration), max(duration) by attrs.phase | sort p95_duration desc' },
+  { label: 'listPages requests', query: 'stage=action and event=workbench.action.end and attrs.actionName="listPages" | limit 50' },
   { label: 'Example funnel', query: '| funnel (event="request.end") -> (event="checkout.completed")' },
 ] as const;
 
@@ -131,6 +135,8 @@ export function TelemetryExplorer({ endpoint, initialQuery, initialWindow, initi
   const [draft, setDraft] = useState(q);
   const [viz, setViz] = useState(initialViz);
   const [revision, setRevision] = useState(0);
+  const [trace, setTrace] = useState<{ id: string; revision: number }>({ id: '', revision: 0 });
+  const inspect = (id: string): void => setTrace(old => ({ id, revision: old.revision + 1 }));
   const [forcedWindow, setForcedWindow] = useState(() => initialWindow ? windowOf(initialWindow) : null);
   const timeRange = TelemetryTimeRangeParser.extractQueryTimeRange(q);
   const window = forcedWindow ?? windowOf(timeRange);
@@ -147,6 +153,7 @@ export function TelemetryExplorer({ endpoint, initialQuery, initialWindow, initi
     const fromPrevious = query === q ? forcedWindow : null;
     const nextWindow = override ?? fromPrevious ?? (suggested === null ? window : null);
     setDraft(query);
+    inspect('');
     setQ(query);
     setForcedWindow(nextWindow);
     setViz(null);
@@ -165,6 +172,10 @@ export function TelemetryExplorer({ endpoint, initialQuery, initialWindow, initi
                          onDraft={setDraft}
                          onRun={run}
                          onWindow={(next) => run(draft, next)} />
+      <TraceTimings key={trace.revision}
+                    endpoint={endpoint}
+                    traceId={trace.id}
+                    onInspect={inspect} />
       {result.loading ? <WorkbenchSkeleton variant="telemetry"
                                            label="Running telemetry query"
                                            rows={5} /> : null}
@@ -190,6 +201,7 @@ export function TelemetryExplorer({ endpoint, initialQuery, initialWindow, initi
           </div>
           <ExplorerDataset key={revision}
                            dataset={dataset}
+                           onTrace={inspect}
                            viz={selectedViz} />
         </div>
       ) : null}
