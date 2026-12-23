@@ -8,7 +8,8 @@ const domain = new Map([['stage-cf', 'mosetta.dev'], ['stage-vps', 'mosetta.link
 assert.ok(domain && ['prepare', 'publish', 'verify'].includes(phase), 'Expected prepare|publish|verify and stage-cf|stage-vps');
 const api = 'https://api.' + domain;
 const cabinet = 'https://platform.' + domain;
-const base = 'https://code.' + domain + '/projects/platform/';
+const project = 'telemetry';
+const base = 'https://code.' + domain + '/projects/' + project + '/';
 const read = async (path) => JSON.parse(await fs.readFile(path, 'utf8'));
 const pkg = await read('package.json');
 const release = pkg.name + '@' + pkg.version;
@@ -21,8 +22,15 @@ async function fetchFile(key) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+async function hasRemoteIndex(key) {
+  const response = await fetch(base + key, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(15000) }).catch(() => null);
+  return Boolean(response?.ok);
+}
+
 if (phase === 'prepare') {
-  cli('build', '--root', '.', '--released', base + 'index.json', '--no-showcase');
+  const buildArgs = ['build', '--root', '.', '--no-showcase'];
+  if (await hasRemoteIndex('index.json')) buildArgs.push('--released', base + 'index.json');
+  cli(...buildArgs);
 }
 const manifest = await read(pub + '/manifest.json');
 assert.equal(manifest.release, pkg.version);
@@ -30,7 +38,7 @@ execFileSync(process.execPath, ['test/verifyBuild.mjs', 'dist'], { stdio: 'inher
 
 if (phase === 'publish') {
   assert.ok(process.env.MOSETTA_TOKEN, 'Provide a staging operator credential');
-  const args = ['push', '--root', '.', '--target', stage, '--target-path', 'platform', '--cabinet', cabinet, '--api', api, '--no-build'];
+  const args = ['push', '--root', '.', '--target', stage, '--target-path', 'palettes/' + pkg.name, '--project', project, '--cabinet', cabinet, '--api', api, '--no-build'];
   process.env.MOSETTA_AUTH_ORIGINS = [cabinet, api].join(',');
   // A repeat may reuse identical bindings only. Check both the public and private release before writing.
   cli(...args, '--check');

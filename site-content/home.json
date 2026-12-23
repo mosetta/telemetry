@@ -1,0 +1,34 @@
+{
+  "id": "home",
+  "reference": "@mosetta/editor@0.0.139/page",
+  "pattern": "/",
+  "fallback": "@mosetta/editor@0.0.139/hostFallback",
+  "ssr": true,
+  "meta": {
+    "title": "Mosetta Telemetry — MQL Metrics, Traces & Alerts Palette",
+    "description": "Project telemetry for Mosetta Workbench: explore MQL queries, monitor site health, manage alerts and dashboards, and inspect traces via MCP."
+  },
+  "settings": {
+    "versions": {
+      "shared": {
+        "react": { "singleton": true },
+        "react-dom": { "singleton": true },
+        "scheduler": { "singleton": true },
+        "@mosetta/di": { "singleton": true },
+        "@mosetta/runtime": { "singleton": true }
+      }
+    }
+  },
+  "children": [
+    {
+      "id": "telemetry-showcase",
+      "reference": "@mosetta/telemetry@0.1.3/telemetryShowcase",
+      "children": [],
+      "settings": {
+        "cabinetOrigin": "https://platform.mosetta.link",
+        "docsOrigin": "https://docs.mosetta.dev",
+        "projectOrigin": "https://telemetry.mosetta.link"
+      }
+    }
+  ]
+}
