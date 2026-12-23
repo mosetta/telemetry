@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { datasetRows, metricDelta, printableCell, type TDatasetRow, type TTelemetryViz } from './telemetryWorkspaceModel';
 
 import { FunnelChart, MetricCards, TimeseriesChart } from './datasetCharts';
+import { validTraceId } from './traceTimings';
 
 type TColumn = TTelemetryDataset['columns'][number];
 interface ISort {
@@ -42,12 +43,13 @@ function MagnitudeBar({ value, maximum }: { readonly value: number; readonly max
   );
 }
 
-function RowsTable({ columns, rows, sort, onSort, compactGraphics }: {
+function RowsTable({ columns, rows, sort, onSort, compactGraphics, onTrace }: {
   readonly columns: readonly TColumn[];
   readonly rows: readonly TDatasetRow[];
   readonly sort?: ISort | null;
   readonly onSort?: (key: string) => void;
   readonly compactGraphics?: boolean;
+  readonly onTrace?: (id: string) => void;
 }): ReactElement {
   const metric = compactGraphics ? columns.find(({ role }) => role === 'metric')?.key : undefined;
   const maximum = metric ? rows.reduce((largest, row) => {
@@ -78,6 +80,16 @@ function RowsTable({ columns, rows, sort, onSort, compactGraphics }: {
             {columns.map(({ key, unit }) => {
               const delta = metricDelta(row, key);
               const value = row[key];
+              if (key === 'traceId' && onTrace && validTraceId(value)) {
+                return <td key={key}>
+                  <button type="button"
+                          className="tel-btn"
+                          data-test-id="telemetry-open-timings"
+                          aria-label={'Inspect timings for ' + value}
+                          title={value}
+                          onClick={() => onTrace(value)}>Timings · {value.length > 14 ? value.slice(0, 14) + '…' : value}</button>
+                </td>;
+              }
               return <td key={key}>
                 {printableCell(value)}{typeof value === 'number' && unit ? `\u00A0${unit}` : ''}
                 {delta !== null ? <span className="tel-workspace__delta">{delta}</span> : null}
@@ -135,13 +147,16 @@ export function DatasetVisualization({ dataset, viz, compactGraphics }: {
                     compactGraphics={compactGraphics} />;
 }
 
-export function ExplorerDataset({ dataset, viz }: {
+export function ExplorerDataset({ dataset, viz, onTrace }: {
   readonly dataset: TTelemetryDataset;
   readonly viz: TTelemetryViz;
+  readonly onTrace?: (id: string) => void;
 }): ReactElement {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [sort, setSort] = useState<ISort | null>(null);
   const columns = dataset.columns.filter(({ key }) => !hidden.has(key));
+  // Keep the trace shortcut visible before wide paths and messages.
+  if (dataset.kind === 'events' && onTrace) columns.sort((a, b) => Number(b.key === 'traceId') - Number(a.key === 'traceId'));
   const rows = sort ? [...datasetRows(dataset)].sort((left, right) => (
     sourceOrder(left[sort.key], right[sort.key]) * (sort.descending ? -1 : 1)
   )) : datasetRows(dataset);
@@ -186,6 +201,7 @@ export function ExplorerDataset({ dataset, viz }: {
           {viz === 'table' ? <RowsTable columns={columns}
                                         rows={rows}
                                         sort={sort}
+                                        onTrace={onTrace}
                                         onSort={changeSort} />
             : <DatasetVisualization dataset={dataset}
                                     viz={viz} />}

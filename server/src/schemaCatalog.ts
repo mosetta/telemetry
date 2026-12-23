@@ -44,6 +44,12 @@ const hostRouteMatched = TelemetrySchemaValidator.defineEvent({
   fields: {},
 });
 
+const hostRunnerPhase = TelemetrySchemaValidator.defineEvent({
+  name: 'runner.phase',
+  description: 'Duration of one named SSR or server action phase, measured by the host.',
+  fields: { phase: { type: 'string', required: true } },
+});
+
 const hostSsrRender = TelemetrySchemaValidator.defineEvent({
   name: 'ssr.render',
   stage: 'ssr',
@@ -176,6 +182,7 @@ export const HOST_TELEMETRY_EVENT_TOKENS = TelemetrySchemaValidator.defineEvents
   hostRequestBlocked,
   hostRequestRateLimited,
   hostRouteMatched,
+  hostRunnerPhase,
   hostSsrRender,
   hostSsrError,
   hostActionCall,

@@ -1,6 +1,6 @@
 {
   "name": "@mosetta/telemetry",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "type": "module",
   "description": "Project telemetry for Mosetta Workbench. Explore MQL, monitor site health, manage alerts and dashboards and inspect traces via MCP.",
