@@ -135,6 +135,7 @@ describe('@mosetta/telemetry/schema tokens, validator & catalog', () => {
     expect(c1.schemaHash).toBe(c2.schemaHash);
     expect(c1.schemaHash).toMatch(/^[0-9a-f]{8}$/);
     expect(c1.events.length).toBe(HOST_TELEMETRY_EVENTS.length + 2);
+    expect(HOST_TELEMETRY_EVENTS.map(event => event.name)).toContain('runner.phase');
     expect(c1.groups.filter((g) => g.source === 'palette')).toHaveLength(2);
   });
 });

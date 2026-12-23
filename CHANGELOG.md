@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Add Explorer presets for page lists and application checkpoints, trace timelines and a catalog entry for runner phase durations.
+
 ## 0.1.3
 
 - Describe the host `exposure` event and the `experiments` visit tags in the catalog and autocomplete.

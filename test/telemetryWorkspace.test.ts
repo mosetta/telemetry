@@ -7,6 +7,7 @@ import { ProvideDi, ProvideDiScope, ProvideNode, nodeStatesOf } from '@mosetta/r
 import { ROUTER_TOKEN } from '@mosetta/runtime/client';
 import type { ITelemetryEvent } from '../server/src/types';
 import type { ITelemetryMqlBatchItem, TTelemetryDataset } from '../server/src/query';
+import { TelemetryQueryParser } from '../server/src/query';
 import type { ITelemetryDashboard, ITelemetryDashboardWidget } from '../server/src/management';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -169,6 +170,102 @@ describe('Telemetry Workbench', () => {
     expect(byId(host, 'telemetry-export-json')).not.toBeNull();
     expect(datasetCsv([ROUTE, COUNT], [{ route: '=safeCsv', ...kpi.rows[0] }])).toContain('"' + '\'=safeCsv' + '","6","3","3","100"');
     expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/query'))).toHaveLength(1);
+  });
+
+  it('opens listPages timings from a request and keeps the original Explorer query intact', async () => {
+    const traceId = 'trace-1';
+    const traceColumn = { key: 'traceId', label: 'Trace', role: 'group' } as const;
+    const phase = { ...event, stage: 'action' as const, traceId, name: 'workbench.action.phase' };
+    const end = { ...phase, name: 'workbench.action.end', durationMs: 100, attrs: { actionName: 'listPages' } };
+    const queries: string[] = [];
+    scenario((path, init) => path.endsWith('/readSchema')
+      ? Response.json({ events: [], groups: [], schemaHash: 'preview' }) : answerBatch(init, ({ id, q }) => {
+        expect(TelemetryQueryParser.parse(q).ok).toBe(true);
+        queries.push(q);
+        if (id === 'timings') return {
+          ...eventDataset,
+          hasMore: true,
+          rows: [
+            { ...phase, attrs: { phase: 'runner.render' } },
+            { ...phase, attrs: { phase: 'read.sql.pages', offsetMs: 12, sql: 'sensitive query', user: 'sensitive id' } },
+            { ...phase, attrs: { phase: 'editor.read', offsetMs: 8 }, durationMs: 50 },
+            { ...phase, attrs: { phase: 'bind.sql.lookup', offsetMs: 1 }, durationMs: 0 },
+            { ...phase, attrs: { phase: 'SELECT * FROM pages' } },
+            { ...phase, traceId: 'another', attrs: { phase: 'unrelated' } },
+            end,
+          ],
+        };
+        return q.includes('workbench.action.end') ? { ...eventDataset, columns: [traceColumn], rows: [end] } : table;
+      }));
+    const { host } = mount('/workbench/telemetry?view=explorer');
+    await settle();
+    const selectPreset = async (label: string): Promise<void> => {
+      await click(host, 'telemetry-explorer-presets');
+      await clickElement([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.trim() === label));
+    };
+    await selectPreset('Application checkpoints');
+    expect(queries.at(-1)).toContain('stage=action and event=action.phase');
+    await selectPreset('listPages phase latency');
+    expect(queries.at(-1)).toContain('event=workbench.action.phase and attrs.actionName="listPages" | stats count, p50(duration), p95(duration), max(duration) by attrs.phase');
+    await selectPreset('listPages requests');
+    expect(queries.at(-1)).toContain('event=workbench.action.end');
+    const previousUrl = window.location.href;
+    expect(queries.filter(q => q.includes('traceId='))).toHaveLength(0);
+    await click(host, 'telemetry-open-timings');
+    expect(window.location.href).toBe(previousUrl);
+    expect(queries.at(-1)).toBe('last=14d traceId="trace-1" | limit 200');
+    const timings = byId(host, 'telemetry-trace-timings');
+    const rows = timings.querySelectorAll('tbody tr');
+    expect([...rows].map(row => row.firstChild?.textContent)).toEqual([
+      'Workbench action', 'bind.sql.lookup', 'editor.read', 'read.sql.pages', 'runner.render',
+    ]);
+    expect(rows[1].textContent).toContain('0 ms');
+    expect(rows[3].textContent).toContain('+12 ms');
+    expect(rows[3].querySelector('rect:last-child')?.getAttribute('width')).toBe('25%');
+    expect(rows[4].textContent).toContain('—');
+    expect(rows[4].querySelector('svg')).toBeNull();
+    expect(timings.textContent).not.toMatch(/sensitive|SELECT|raw stack|Test failure|unrelated/);
+    expect(host.textContent).toContain('latest 200 events');
+  });
+
+  it('looks up a pasted trace ID safely and separates SSR elapsed time from runner duration', async () => {
+    const queries: string[] = [];
+    scenario((path, init) => path.endsWith('/readSchema')
+      ? Response.json({ events: [], groups: [], schemaHash: 'preview' }) : answerBatch(init, ({ id, q }) => {
+        if (id !== 'timings') return table;
+        queries.push(q);
+        const sample = { ...event, traceId: 'abc-123', stage: 'ssr' as const };
+        return { ...eventDataset, rows: [
+          { ...sample, name: 'runner.phase', attrs: { phase: 'render' } },
+          { ...sample, name: 'action.phase', stage: 'action', durationMs: 7, attrs: { phase: 'catalog.read', offsetMs: 11, sql: 'sensitive' } },
+          { ...sample, name: 'ssr.render', durationMs: 110 },
+          { ...sample, name: 'request.end', stage: 'edge', durationMs: 120 },
+        ] };
+      }));
+    const { host } = mount('/workbench/telemetry?view=explorer');
+    await settle();
+    await clickElement(host.querySelector('.tel-timings summary'));
+    const enter = async (text: string): Promise<void> => {
+      const input = host.querySelector<HTMLInputElement>('#telemetry-trace-id')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickElement(host.querySelector('.tel-timings button'));
+    };
+    await enter('invalid" or has:trace');
+    expect(queries).toHaveLength(0);
+    await enter('abc-123');
+    expect(queries).toEqual(['last=14d traceId="abc-123" | limit 200']);
+    const timings = byId(host, 'telemetry-trace-timings');
+    expect(timings.textContent).toContain('Request+0 ms120 ms');
+    expect(timings.textContent).toContain('ssr.render (elapsed)—110 ms');
+    expect(timings.textContent).toContain('runner.render—25 ms');
+    expect(timings.textContent).toContain('app.catalog.read—7 ms');
+    expect(timings.textContent).not.toContain('sensitive');
+    await enter('absent');
+    expect(host.textContent).toContain('No recorded timings');
+    expect(byId(host, 'telemetry-trace-timings')).toBeNull();
   });
 
   it('opens a dashboard with six widgets using one batch query @ui:workbench.telemetry-dashboards.widget-batch', async () => {

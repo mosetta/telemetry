@@ -225,3 +225,32 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.tel-timings {
+  margin-block: 12px;
+}
+
+.tel-timings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tel-timings .tel-workspace__toolbar,
+.tel-timings .tel-table-wrap {
+  margin-block-start: 8px;
+}
+
+.tel-timings .tel-bar__input {
+  flex-basis: 18rem;
+  max-width: 30rem;
+}
+
+.tel-timings__table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-timings__table td:last-child {
+  width: 40%;
+  min-width: 140px;
+}
