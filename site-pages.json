@@ -1,7 +1,7 @@
 {
   "format": 1,
   "palette": "@mosetta/telemetry",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "entries": [
     {
       "kind": "pages",
@@ -39,7 +39,7 @@
             "children": [
               {
                 "id": "telemetry",
-                "reference": "@mosetta/telemetry@0.1.4/telemetryWorkspace",
+                "reference": "@mosetta/telemetry@0.1.5/telemetryWorkspace",
                 "settings": {},
                 "children": []
               }
@@ -84,7 +84,7 @@
             "children": [
               {
                 "id": "telemetry",
-                "reference": "@mosetta/telemetry@0.1.4/telemetryWorkspace",
+                "reference": "@mosetta/telemetry@0.1.5/telemetryWorkspace",
                 "settings": {},
                 "children": []
               }
@@ -129,7 +129,7 @@
             "children": [
               {
                 "id": "telemetry",
-                "reference": "@mosetta/telemetry@0.1.4/telemetryWorkspace",
+                "reference": "@mosetta/telemetry@0.1.5/telemetryWorkspace",
                 "settings": {},
                 "children": []
               }
@@ -174,7 +174,7 @@
             "children": [
               {
                 "id": "telemetry",
-                "reference": "@mosetta/telemetry@0.1.4/telemetryWorkspace",
+                "reference": "@mosetta/telemetry@0.1.5/telemetryWorkspace",
                 "settings": {},
                 "children": []
               }
