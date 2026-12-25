@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6
+
+- Add Trace Waterfall 2.0 with NovaContour semantic layer coloring, collapsible hierarchy tree, critical path highlighting, time ruler, span inspector with CLI log command, and a Traces view with recent slow traces filtering without MQL.
+
+## 0.1.5
+
+- Publish the telemetry palette to its own project catalog with a live showcase.
+
 ## 0.1.4
 
 - Add Explorer presets for page lists and application checkpoints, trace timelines and a catalog entry for runner phase durations.

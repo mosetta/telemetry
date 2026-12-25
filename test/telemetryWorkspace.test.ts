@@ -216,19 +216,35 @@ describe('Telemetry Workbench', () => {
     expect(queries.at(-1)).toBe('last=14d traceId="trace-1" | limit 200');
     const timings = byId(host, 'telemetry-trace-timings');
     const rows = timings.querySelectorAll('tbody tr');
-    expect([...rows].map(row => row.firstChild?.textContent)).toEqual([
+    expect([...rows].map(row => row.querySelector('[data-test-id="telemetry-waterfall-label"]')?.textContent)).toEqual([
       'Workbench action', 'bind.sql.lookup', 'editor.read', 'read.sql.pages', 'runner.render',
     ]);
-    expect(rows[1].textContent).toContain('0 ms');
-    expect(rows[3].textContent).toContain('+12 ms');
-    expect(rows[3].querySelector('rect:last-child')?.getAttribute('width')).toBe('25%');
+    expect(rows[1].textContent).toContain('0\u00A0ms');
+    expect(rows[3].textContent).toContain('+12\u00A0ms');
+    expect(rows[3].querySelector('rect.tel-wf__bar')?.getAttribute('width')).toBe('25%');
+    expect(rows[3].getAttribute('data-layer')).toBe('sql');
+    expect(rows[3].getAttribute('data-depth')).toBe('2');
     expect(rows[4].textContent).toContain('—');
-    expect(rows[4].querySelector('svg')).toBeNull();
+    expect(rows[4].querySelector('svg.tel-wf__svg')).toBeNull();
     expect(timings.textContent).not.toMatch(/sensitive|SELECT|raw stack|Test failure|unrelated/);
     expect(host.textContent).toContain('latest 200 events');
+
+    // Collapsing editor.read hides its nested SQL child read.sql.pages.
+    await clickElement(rows[2].querySelector<HTMLButtonElement>('[data-test-id="telemetry-waterfall-toggle"]'));
+    expect(timings.querySelectorAll('tbody tr')).toHaveLength(4);
+    await click(host, 'telemetry-waterfall-expand-all');
+    expect(timings.querySelectorAll('tbody tr')).toHaveLength(5);
+
+    // Clicking a span opens the Span Inspector with safe attributes and CLI command, without leaking sensitive fields.
+    await clickElement(timings.querySelectorAll<HTMLTableRowElement>('tbody tr')[3]);
+    const inspector = byId(host, 'telemetry-span-inspector');
+    expect(inspector).not.toBeNull();
+    expect(inspector.textContent).toContain('read.sql.pages');
+    expect(inspector.textContent).toContain('mosetta logs --trace trace-1');
+    expect(inspector.textContent).not.toMatch(/sensitive|SELECT|raw stack/);
   });
 
-  it('looks up a pasted trace ID safely and separates SSR elapsed time from runner duration', async () => {
+  it('looks up a pasted trace ID safely, renders Waterfall 2.0 offsets and opens span details', async () => {
     const queries: string[] = [];
     scenario((path, init) => path.endsWith('/readSchema')
       ? Response.json({ events: [], groups: [], schemaHash: 'preview' }) : answerBatch(init, ({ id, q }) => {
@@ -236,9 +252,9 @@ describe('Telemetry Workbench', () => {
         queries.push(q);
         const sample = { ...event, traceId: 'abc-123', stage: 'ssr' as const };
         return { ...eventDataset, rows: [
-          { ...sample, name: 'runner.phase', attrs: { phase: 'render' } },
+          { ...sample, name: 'runner.phase', attrs: { phase: 'render', offsetMs: 30 } },
           { ...sample, name: 'action.phase', stage: 'action', durationMs: 7, attrs: { phase: 'catalog.read', offsetMs: 11, sql: 'sensitive' } },
-          { ...sample, name: 'ssr.render', durationMs: 110 },
+          { ...sample, name: 'ssr.render', durationMs: 110, attrs: { offsetMs: 0 } },
           { ...sample, name: 'request.end', stage: 'edge', durationMs: 120 },
         ] };
       }));
@@ -251,21 +267,85 @@ describe('Telemetry Workbench', () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await clickElement(host.querySelector('.tel-timings button'));
+      await click(host, 'telemetry-trace-inspect-btn');
     };
     await enter('invalid" or has:trace');
     expect(queries).toHaveLength(0);
     await enter('abc-123');
     expect(queries).toEqual(['last=14d traceId="abc-123" | limit 200']);
     const timings = byId(host, 'telemetry-trace-timings');
-    expect(timings.textContent).toContain('Request+0 ms120 ms');
-    expect(timings.textContent).toContain('ssr.render (elapsed)—110 ms');
-    expect(timings.textContent).toContain('runner.render—25 ms');
-    expect(timings.textContent).toContain('app.catalog.read—7 ms');
+    expect(timings.textContent).toContain('Request+0\u00A0ms120\u00A0ms');
+    expect(timings.textContent).toContain('ssr.render');
+    expect(timings.textContent).toContain('+30\u00A0ms25\u00A0ms');
+    expect(timings.textContent).toContain('app.catalog.read');
+    expect(timings.textContent).toContain('+11\u00A0ms7\u00A0ms');
     expect(timings.textContent).not.toContain('sensitive');
+    expect(byId(host, 'telemetry-waterfall-ruler').textContent).toContain('120\u00A0ms');
     await enter('absent');
     expect(host.textContent).toContain('No recorded timings');
     expect(byId(host, 'telemetry-trace-timings')).toBeNull();
+  });
+
+  it('browses recent slow traces without manual MQL and opens Trace Waterfall 2.0 on click @ui:workbench.telemetry-traces.waterfall-inspect', async () => {
+    const queries: string[] = [];
+    const slowSsr: ITelemetryEvent = {
+      ...event,
+      traceId: 'trace-slow-99',
+      kind: 'event',
+      level: 'info',
+      name: 'request.end',
+      stage: 'edge',
+      route: '/pricing',
+      statusCode: 200,
+      durationMs: 420,
+      ts: '2026-12-25T10:00:00.420Z',
+      attrs: {},
+    };
+    const fastSsr: ITelemetryEvent = {
+      ...slowSsr,
+      traceId: 'trace-fast-1',
+      route: '/',
+      durationMs: 35,
+      ts: '2026-12-25T10:01:00.035Z',
+    };
+    scenario((_path, init) => answerBatch(init, ({ id, q }) => {
+      expect(TelemetryQueryParser.parse(q).ok).toBe(true);
+      queries.push(q);
+      if (id === 'recent-traces') {
+        return { ...eventDataset, rows: [fastSsr, slowSsr] };
+      }
+      return {
+        ...eventDataset,
+        rows: [
+          slowSsr,
+          { ...slowSsr, name: 'ssr.render', stage: 'ssr', durationMs: 400, attrs: { offsetMs: 0 } },
+          { ...slowSsr, name: 'runner.phase', stage: 'ssr', durationMs: 310, attrs: { phase: 'render', offsetMs: 90 } },
+          { ...slowSsr, name: 'runner.phase', stage: 'ssr', durationMs: 25, attrs: { phase: 'epoch', offsetMs: 10 } },
+        ],
+      };
+    }));
+    const { host } = mount('/workbench/telemetry?view=traces');
+    await settle();
+    expect(byId(host, 'telemetry-traces-view')).not.toBeNull();
+    const traceRows = host.querySelectorAll<HTMLTableRowElement>('[data-test-id="telemetry-recent-trace-row"]');
+    expect(traceRows).toHaveLength(2);
+    // Slowest trace appears first by default.
+    expect(traceRows[0].getAttribute('data-trace-id')).toBe('trace-slow-99');
+
+    await clickElement(traceRows[0]);
+    await settle();
+    const waterfall = byId(host, 'telemetry-trace-waterfall');
+    expect(waterfall).not.toBeNull();
+    expect(waterfall.getAttribute('data-trace-id')).toBe('trace-slow-99');
+    expect(queries.some((q) => q.includes('traceId="trace-slow-99"'))).toBe(true);
+
+    // Filter by runner layer via legend chip.
+    const runnerChip = host.querySelector<HTMLButtonElement>('[data-test-id="telemetry-waterfall-layer-filter"][data-layer="runner"]');
+    expect(runnerChip).not.toBeNull();
+    await clickElement(runnerChip);
+    expect(host.querySelectorAll('[data-test-id="telemetry-waterfall-row"]')).toHaveLength(1);
+    await clickElement(runnerChip);
+    expect(host.querySelectorAll('[data-test-id="telemetry-waterfall-row"]')).toHaveLength(4);
   });
 
   it('opens a dashboard with six widgets using one batch query @ui:workbench.telemetry-dashboards.widget-batch', async () => {

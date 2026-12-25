@@ -15,7 +15,9 @@ import { canManageTelemetry } from './activeTelemetryAlerts';
 import { SaveQueryToDashboard } from './saveQueryToDashboard';
 import { TelemetryAlerts } from './telemetryAlerts';
 import { TelemetryDashboards } from './telemetryDashboards';
+import { TelemetryTracesView } from './telemetryTracesView';
 import './telemetryWorkspace.css';
+import './traceWaterfall.css';
 
 export interface ITelemetryWorkspaceProps {
   readonly project: IProjectInfo;
@@ -43,6 +45,12 @@ function WorkspacePanel({ router, endpoint, project, location, search, view, sec
   const canManage = canManageTelemetry(project);
   if (view === 'catalog') return <TelemetryCatalog />;
   if (view === 'pipeline') return <TelemetryPipeline />;
+  if (view === 'traces') {
+    return <TelemetryTracesView endpoint={endpoint}
+                                location={location}
+                                initialTraceId={search.get('trace') ?? ''}
+                                goTo={goTo} />;
+  }
   if (view === 'alerts') return <TelemetryAlerts endpoint={endpoint}
                                                  location={location}
                                                  search={search}

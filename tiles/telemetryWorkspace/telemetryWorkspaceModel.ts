@@ -5,7 +5,7 @@ import { WorkbenchAddress, WORKBENCH_NODE_PARAM } from '../workbench/workbenchAd
 import type { IProjectInfo } from '../workbench/projectInfo';
 
 export type TWorkspaceWindow = TTelemetryHealthWindow;
-export type TTelemetryView = 'health' | 'explorer' | 'alerts' | 'dashboards' | 'pipeline' | 'catalog';
+export type TTelemetryView = 'health' | 'explorer' | 'traces' | 'alerts' | 'dashboards' | 'pipeline' | 'catalog';
 export type TTelemetryViz = 'table' | 'timeseries' | 'kpi' | 'funnel';
 
 export interface ITelemetryLocation {
@@ -18,6 +18,7 @@ export type TDatasetRow = Readonly<Record<string, unknown>>;
 export const TELEMETRY_VIEWS: ReadonlyArray<{ readonly view: TTelemetryView; readonly label: string }> = [
   { view: 'health', label: 'Health' },
   { view: 'explorer', label: 'Query Explorer' },
+  { view: 'traces', label: 'Traces' },
   { view: 'alerts', label: 'Alerts' },
   { view: 'dashboards', label: 'Dashboards' },
   { view: 'pipeline', label: 'Pipeline' },
