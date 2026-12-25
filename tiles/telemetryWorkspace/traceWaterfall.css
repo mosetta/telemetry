@@ -1,0 +1,524 @@
+/* Trace Waterfall 2.0 — strictly NovaContour semantic tokens (--nc-*), 0 raw colors, 0 CSS outline. */
+
+.tel-wf {
+  display: grid;
+  gap: 12px;
+  margin-block-start: 10px;
+  min-width: 0;
+}
+
+.tel-wf__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--nc-surface-2);
+  border: 1px solid var(--nc-border);
+  border-radius: 8px;
+}
+
+.tel-wf__stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: var(--mosetta-wb-font-sm, 13px);
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-wf__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nc-muted);
+}
+
+.tel-wf__stat strong {
+  color: var(--nc-ink);
+  font-weight: 600;
+}
+
+.tel-wf__stat--error strong {
+  color: var(--nc-danger);
+}
+
+.tel-wf__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tel-wf__legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tel-wf__legend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--nc-border);
+  background: var(--nc-surface);
+  color: var(--nc-ink);
+  font-size: var(--mosetta-wb-font-xs, 12px);
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.tel-wf__legend-btn:hover {
+  background: var(--nc-surface-hover);
+}
+
+.tel-wf__legend-btn:focus-visible {
+  outline: none;
+  border-color: var(--nc-focus-outline);
+  box-shadow: var(--nc-focus-shadow);
+}
+
+.tel-wf__legend-btn--active {
+  background: var(--nc-accent-soft);
+  border-color: var(--nc-accent-border);
+  color: var(--nc-ink);
+}
+
+.tel-wf__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex: none;
+}
+
+/* Layer color mapping via NovaContour semantic tokens (dark & light adaptive). */
+.tel-wf__layer--edge {
+  --tel-layer-color: var(--nc-info);
+  --tel-layer-soft: var(--nc-info-soft);
+  --tel-layer-border: var(--nc-info-border);
+}
+
+.tel-wf__layer--ssr {
+  --tel-layer-color: var(--nc-purple);
+  --tel-layer-soft: var(--nc-purple-soft);
+  --tel-layer-border: var(--nc-purple-border);
+}
+
+.tel-wf__layer--action {
+  --tel-layer-color: var(--nc-accent);
+  --tel-layer-soft: var(--nc-accent-soft);
+  --tel-layer-border: var(--nc-accent-border);
+}
+
+.tel-wf__layer--sql {
+  --tel-layer-color: var(--nc-success);
+  --tel-layer-soft: var(--nc-success-soft);
+  --tel-layer-border: var(--nc-success-border);
+}
+
+.tel-wf__layer--runner {
+  --tel-layer-color: var(--nc-warning);
+  --tel-layer-soft: var(--nc-warning-soft);
+  --tel-layer-border: var(--nc-warning-border);
+}
+
+.tel-wf__layer--app {
+  --tel-layer-color: color-mix(in srgb, var(--nc-accent) 60%, var(--nc-purple));
+  --tel-layer-soft: var(--nc-surface-hover);
+  --tel-layer-border: var(--nc-border-strong);
+}
+
+.tel-wf__layer--error {
+  --tel-layer-color: var(--nc-danger);
+  --tel-layer-soft: var(--nc-danger-soft);
+  --tel-layer-border: var(--nc-danger-border);
+}
+
+.tel-wf__dot {
+  background: var(--tel-layer-color, var(--nc-accent));
+}
+
+.tel-wf__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--tel-layer-soft, var(--nc-surface-2));
+  border: 1px solid var(--tel-layer-border, var(--nc-border));
+  color: var(--tel-layer-color, var(--nc-ink));
+}
+
+.tel-wf__table-wrap {
+  background: var(--nc-surface);
+  border: 1px solid var(--nc-border);
+  border-radius: 8px;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.tel-wf__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--mosetta-wb-font-sm, 13px);
+}
+
+.tel-wf__col-phase {
+  width: 34%;
+}
+
+.tel-wf__col-start {
+  width: 11%;
+}
+
+.tel-wf__col-dur {
+  width: 11%;
+}
+
+.tel-wf__col-bar {
+  width: 44%;
+}
+
+.tel-wf__table th,
+.tel-wf__table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--nc-border);
+  vertical-align: middle;
+  text-align: left;
+}
+
+.tel-wf__table th {
+  background: var(--nc-surface-2);
+  color: var(--nc-muted);
+  font-weight: 600;
+  font-size: var(--mosetta-wb-font-xs, 12px);
+  white-space: nowrap;
+}
+
+.tel-wf__ruler {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--nc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-wf__row {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.tel-wf__row:hover {
+  background: var(--nc-surface-hover);
+}
+
+.tel-wf__row[data-selected='true'] {
+  background: var(--nc-accent-soft);
+}
+
+.tel-wf__row--error {
+  background: var(--nc-danger-soft);
+}
+
+.tel-wf__row--error[data-selected='true'] {
+  background: color-mix(in srgb, var(--nc-danger-soft) 70%, var(--nc-accent-soft));
+}
+
+.tel-wf__phase-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tel-wf__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--nc-muted);
+  cursor: pointer;
+  flex: none;
+  outline: none;
+}
+
+.tel-wf__chevron:hover {
+  background: var(--nc-surface-strong);
+  color: var(--nc-ink);
+}
+
+.tel-wf__chevron:focus-visible {
+  outline: none;
+  border-color: var(--nc-focus-outline);
+  box-shadow: var(--nc-focus-shadow);
+}
+
+.tel-wf__chevron-spacer {
+  display: inline-block;
+  width: 22px;
+  flex: none;
+}
+
+.tel-wf__label-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nc-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.tel-wf__label-btn:focus-visible {
+  outline: none;
+  color: var(--nc-accent);
+}
+
+.tel-wf__label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.tel-wf__crit-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--nc-warning-soft);
+  border: 1px solid var(--nc-warning-border);
+  color: var(--nc-warning);
+  white-space: nowrap;
+  flex: none;
+}
+
+.tel-wf__num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--nc-ink);
+}
+
+.tel-wf__num--muted {
+  color: var(--nc-muted);
+}
+
+.tel-wf__track-wrap {
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+
+.tel-wf__svg {
+  display: block;
+  width: 100%;
+  height: 14px;
+  overflow: visible;
+}
+
+.tel-wf__track-bg {
+  fill: var(--nc-surface-2);
+}
+
+.tel-wf__gridline {
+  stroke: var(--nc-border);
+  stroke-width: 1;
+}
+
+.tel-wf__bar {
+  fill: var(--tel-layer-color, var(--nc-accent));
+}
+
+.tel-wf__bar--critical {
+  stroke: var(--nc-ink);
+  stroke-width: 1;
+  stroke-opacity: 0.45;
+}
+
+.tel-wf__bar--estimated {
+  fill-opacity: 0.72;
+}
+
+/* Span Inspector Drawer */
+.tel-wf__inspector {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--nc-surface);
+  border: 1px solid var(--nc-border-strong);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.tel-wf__inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tel-wf__inspector-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tel-wf__inspector-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-word;
+}
+
+.tel-wf__inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.tel-wf__kv {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--nc-surface-2);
+  border: 1px solid var(--nc-border);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.tel-wf__kv-label {
+  font-size: 11px;
+  color: var(--nc-muted);
+}
+
+.tel-wf__kv-val {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--nc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tel-wf__cli {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--nc-code-bg);
+  color: var(--nc-code-fg);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.tel-wf__cli code {
+  word-break: break-all;
+}
+
+/* Recent Slow Traces Picker */
+.tel-traces {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tel-traces__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tel-traces__search {
+  flex: 1 1 200px;
+  max-width: 50%;
+  min-width: 180px;
+}
+
+.tel-traces__table td {
+  padding: 10px;
+  vertical-align: middle;
+}
+
+.tel-traces__route {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+
+.tel-traces__dur-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tel-traces__mini-bar {
+  width: 64px;
+  height: 7px;
+  flex: none;
+}
+
+.tel-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+@media (max-width: 960px) {
+  .tel-wf__col-phase {
+    width: 38%;
+  }
+
+  .tel-wf__col-start,
+  .tel-wf__col-dur {
+    width: 13%;
+  }
+
+  .tel-wf__col-bar {
+    width: 36%;
+  }
+
+  .tel-traces__search {
+    max-width: 100%;
+  }
+}
