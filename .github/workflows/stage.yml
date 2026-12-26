@@ -40,3 +40,26 @@ jobs:
       - run: node scripts/stage.mjs publish "${{ inputs.target }}"
         env:
           MOSETTA_TOKEN: ${{ secrets.MOSETTA_OPERATOR_TOKEN }}
+      - name: Check out shared palette self-check helper
+        uses: actions/checkout@v7
+        with:
+          repository: mosetta/mosetta
+          path: mosetta-self-check
+          sparse-checkout: tools/e2e-canary/scripts/paletteSelfCheck.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Post-deploy stage self-check
+        env:
+          E2E_SIGN_IN_SECRET: ${{ secrets.E2E_SIGN_IN_SECRET }}
+        run: |
+          VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")"
+          node mosetta-self-check/tools/e2e-canary/scripts/paletteSelfCheck.mjs \
+            --stage "${{ inputs.target }}" \
+            --project telemetry \
+            --palette @mosetta/telemetry \
+            --version "$VERSION" \
+            --require-assets \
+            --workbench-site docs \
+            --workbench-route /workbench/telemetry \
+            --workbench-nav workbench-nav-telemetry \
+            --workbench-extension telemetryLink
